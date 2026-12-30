@@ -1,4 +1,4 @@
-# Rustyfiles Shelf View
+# Delicious Library for rustyfiles
 
 A fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) (MIT) for Windows that shows your files on wooden shelves, inspired by the classic shelf-style library apps of the Mac.
 
