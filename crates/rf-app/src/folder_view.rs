@@ -9018,7 +9018,6 @@ impl FolderView {
                 .map(|d| {
                     let dir = self.entries[ei as usize].is_dir();
                     let name = self.entries[ei as usize].name.to_string();
-                    let tag = div().max_w_full().px_1().rounded_sm().text_xs().truncate();
                     let icon = div().size(visual_px).relative().flex().items_end().justify_center()
                         // sombra ovalada bajo la base, como el Dock de Leopard
                         .child({
@@ -9029,13 +9028,11 @@ impl FolderView {
                         })
                         .child(visual)
                         .when_some(tag_dot, |d, c| d.child(crate::tags::corner_dot(c, p.card_bg)))
-                        .when(dir, |d| d.top(visual_px * 0.08))
-                        .when(dir && !renaming_here && crate::shelf::names(), |d| d.child(h_flex().absolute().bottom(visual_px * 0.2).left_0().w_full().justify_center()
-                            .child(tag.bg(rgb(0xf0e4cd)).text_color(rgb(0x2a1a0c)).child(name.clone()))));
+                        .when(dir, |d| d.top(visual_px * 0.08));
                     let d = d.child(icon);
                     if renaming_here {
                         d.child(beside_name(label, mark, sync_mark))
-                    } else if !dir && crate::shelf::names() {
+                    } else if crate::shelf::names() {
                         d.child(div().max_w_full().mt(px(2.)).px_1().rounded_sm().text_xs().line_height(px(16.)).truncate().bg(rgba(0x00000066)).text_color(rgb(0xffffff)).child(name))
                     } else {
                         d
