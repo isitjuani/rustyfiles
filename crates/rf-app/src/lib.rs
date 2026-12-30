@@ -21,6 +21,7 @@ pub(crate) use linux_stubs::{
 };
 
 mod actions;
+mod shelf;
 #[cfg(windows)]
 mod admin_helper;
 mod torrent_choice;

@@ -10,3 +10,27 @@
 /macos/Sources/rf_macFFI/include/
 /crates/rf-mac/target/
 /.agent-screenshots/
+
+# Secretos y datos personales
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.cer
+*secret*.json
+*credential*.json
+id_rsa*
+id_ed25519*
+
+# Archivos locales
+*.log
+*.dmp
+*.patch
+/target/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+/capturas/
