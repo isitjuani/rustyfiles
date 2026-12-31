@@ -1,6 +1,6 @@
 ﻿# Delicious Shelf for rustyfiles
 
-A fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) (MIT) for Windows that shows your files on wooden shelves, inspired by the classic shelf-style library apps of the Mac.
+A fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) (MIT) for Windows that shows your files on wooden shelves, inspired by the classic shelf-style library app of MacOS.
 
 **[Download the latest release](https://github.com/isitjuani/rustyfiles/releases/latest)** · [Installation and usage](../INSTALL-SHELF.md) · [Notes for AI assistants](../SHELF.md) · [Original README](../README.md)
 <img width="1919" height="1079" alt="shot1" src="https://github.com/user-attachments/assets/8b5cdf85-aa57-4e99-bfba-a68f5bd59a58" />
