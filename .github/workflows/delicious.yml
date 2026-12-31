@@ -1,0 +1,45 @@
+name: Delicious Shelf
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: estantes
+          fetch-depth: 0
+      - name: Merge rustyfiles main
+        id: m
+        shell: bash
+        run: |
+          git config user.name delicious-bot
+          git config user.email bot@users.noreply.github.com
+          git fetch https://github.com/gelenmedya/rustyfiles main
+          key="$(git rev-parse --short HEAD)+$(git rev-parse --short FETCH_HEAD)"
+          if gh release list --limit 20 --json name -q '.[].name' | grep -qF "$key"; then exit 0; fi
+          git merge --no-edit FETCH_HEAD
+          base=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2 | cut -d- -f1)
+          echo "version=${base%.*}.$(( ${base##*.} * 1000 + GITHUB_RUN_NUMBER ))" >> "$GITHUB_OUTPUT"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Build
+        if: steps.m.outputs.version != ''
+        run: cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
+      - name: Pack and publish
+        if: steps.m.outputs.version != ''
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory publish | Out-Null
+          $a = 'target/release'
+          Copy-Item "$a/rustyfiles.exe","$a/directlook.exe","$a/rustyfiles-shellguard.exe","$a/rustyfiles-elevated.exe","$a/rustyfiles_dialog.dll",LICENSE publish
+          dotnet tool install -g vpk --version 1.2.161
+          vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }}
+          vpk pack -u rustyfiles -v ${{ steps.m.outputs.version }} -p publish -e rustyfiles.exe --packTitle "Delicious Shelf" -i crates/rf-app/assets/rustyfiles.ico
+          if ($LASTEXITCODE) { exit 1 }
+          vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --publish --releaseName "Delicious Shelf ${{ steps.m.outputs.version }} (${{ steps.m.outputs.key }})" --tag ds-${{ steps.m.outputs.version }}
