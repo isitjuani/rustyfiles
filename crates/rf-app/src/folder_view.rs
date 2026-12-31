@@ -2308,6 +2308,8 @@ pub(crate) struct KeptPlace {
 }
 
 pub struct FolderView {
+    shelf_seen: Option<String>,
+    shelf_prev: Option<(ViewMode, GridStyle)>,
     pub history: History,
     #[cfg(target_os = "linux")]
     network_share_password: Option<(String, String)>,
@@ -3067,6 +3069,8 @@ impl FolderView {
             col_drag: None,
             grid_units: Default::default(),
             grid_units_for: (0, 0, 0, 0),
+            shelf_seen: None,
+            shelf_prev: None,
             tail: 0,
             photo_layout: None,
             view_gen: 0,
@@ -7071,6 +7075,8 @@ impl FolderView {
 
     fn apply_layout_values(&mut self, l: crate::layouts::FolderLayout, adaptive: bool, cx: &mut Context<Self>) {
         self.pending_layout_properties = Some((l.sort_property, l.group_property));
+        // A remembered layout was just applied: Delicious Shelf has to take over again.
+        self.shelf_seen = None;
         self.view_mode = match l.view {
             1 | 3 | 4 | 5 => ViewMode::Grid,
             2 => ViewMode::Columns,
@@ -8556,6 +8562,30 @@ impl FolderView {
             self.remember_layout(cx);
             cx.notify();
         }
+    }
+
+    /// Delicious Shelf shows its own grid while it is on, and gives the previous view back when it is off.
+    fn sync_shelf(&mut self, cx: &mut Context<Self>) {
+        let now = (crate::shelf::active() && self.current_dir().is_some()).then(|| format!("{:?}", self.current_dir()));
+        if now == self.shelf_seen {
+            return;
+        }
+        self.shelf_seen = now;
+        if self.shelf_seen.is_some() {
+            if self.view_mode != ViewMode::Grid || self.grid_style != GridStyle::Tiles {
+                self.shelf_prev = Some((self.view_mode, self.grid_style));
+                self.view_mode = ViewMode::Grid;
+                self.grid_style = GridStyle::Tiles;
+            }
+        } else if !crate::shelf::active() {
+            if let Some((mode, style)) = self.shelf_prev.take() {
+                self.view_mode = mode;
+                self.grid_style = style;
+            }
+        }
+        self.grid_units_for = (0, 0, 0, 0);
+        self.rebuild_visible();
+        cx.notify();
     }
 
     /// A group's header line of the grouped Grid (and of Photos), `height` high.
@@ -17540,6 +17570,7 @@ pub(crate) fn open_in_background_sorted(path: PathBuf, key: SortKey, ascending: 
 
 impl Render for FolderView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_shelf(cx);
         // The width is measured after the list was laid out with it: without this every new size of the window was laid out with the
         // width before it, and then drawn a second time.
         let now = window.viewport_size();
