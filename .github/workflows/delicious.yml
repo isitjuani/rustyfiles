@@ -42,4 +42,4 @@ jobs:
           vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }}
           vpk pack -u rustyfiles -v ${{ steps.m.outputs.version }} -p publish -e rustyfiles.exe --packTitle "Delicious Shelf" -i crates/rf-app/assets/rustyfiles.ico
           if ($LASTEXITCODE) { exit 1 }
-          vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --publish --releaseName "Delicious Shelf ${{ steps.m.outputs.version }} (${{ steps.m.outputs.key }})" --tag ds-${{ steps.m.outputs.version }}
+          vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --publish --releaseName "Delicious Shelf ${{ steps.m.outputs.version }} (${{ steps.m.outputs.key }})" --tag v${{ steps.m.outputs.version }}
