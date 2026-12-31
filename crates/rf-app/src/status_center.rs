@@ -827,6 +827,9 @@ fn start_tracked(
                 }
             };
             asking.store(false, Ordering::Relaxed);
+            if again {
+                rf_win::preview_host::keep_off(items);
+            }
             again
         })
     }));
@@ -1323,13 +1326,21 @@ fn copy_out_of_archive(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std
         move |t| {
             let cancel = t.cancel.clone();
             let mut prog = archive_progress(&t);
-            let real = match crate::archive_view::extract_items_asking(&sources, &ask, &|| cancel.load(Ordering::Relaxed), &mut prog) {
-                Ok(r) => r,
-                Err(e) if e.downcast_ref::<rf_archive::Cancelled>().is_some() => return Ok(false),
-                Err(e) => return Err(e),
-            };
-            noted.note(Transfer::Copy, &real, &dest);
-            fileops::transfer_tracked(Transfer::Copy, &real, &dest, t.clone())
+            // Unpack onto the destination's own drive when possible so the free-space check measures it, not %TEMP% (issue 6749).
+            let staging = crate::archive_view::staging_dir_on(&dest);
+            let result = (|| {
+                let real = match crate::archive_view::extract_items_into_asking(&sources, staging.as_deref(), &ask, &|| cancel.load(Ordering::Relaxed), &mut prog) {
+                    Ok(r) => r,
+                    Err(e) if e.downcast_ref::<rf_archive::Cancelled>().is_some() => return Ok(false),
+                    Err(e) => return Err(e),
+                };
+                noted.note(Transfer::Copy, &real, &dest);
+                fileops::transfer_tracked(Transfer::Copy, &real, &dest, t.clone())
+            })();
+            if let Some(dir) = staging {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+            result
         },
         Some(on_done),
     );

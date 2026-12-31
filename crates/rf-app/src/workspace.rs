@@ -13138,7 +13138,11 @@ impl Workspace {
                     // the thumb was drawn beside them
                     .when(sidebar_scrollable && !classic_bar, |d| {
                         d.child(
-                            Scrollbar::vertical(bar_id, &sidebar_scroll, crate::folder_view::scrollbar_mode()),
+                            Scrollbar::vertical(bar_id, &sidebar_scroll, match crate::folder_view::scrollbar_mode() {
+                                ScrollbarMode::Always => ScrollbarMode::Always,
+                                // (under the pointer too, as in the file list: issue 8223)
+                                _ => ScrollbarMode::Hover,
+                            }),
                         )
                     })
                     .when(classic_bar, |d| d.child(

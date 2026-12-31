@@ -1530,6 +1530,33 @@
           "usage": "Installez-le et ouvrez-le depuis rustyfiles ou l’icône de la zone de notification. Raccourcis par défaut : Alt+Q pipette à couleurs, Alt+W règle d’écran, Alt+E zoom de l’écran, Alt+D lanceur d’applications. Chaque raccourci peut être réattribué ou désactivé individuellement. Maintenez Ctrl ou Alt sans bouger la souris pour voir le guide des raccourcis ; bouger la souris l’annule immédiatement. --uninstall supprime l’entrée de lancement avec Windows et le raccourci du menu Démarrer ; ajoutez --purge pour supprimer les données enregistrées."
         }
       }
+    },
+    {
+      "id": "rustyfiles-traffic-monitor",
+      "name": "TrafficMonitor",
+      "version": "0.1.3",
+      "license": "MIT",
+      "by": "community",
+      "author": "ayush1920",
+      "experimental": true,
+      "source": "https://github.com/ayush1920/rustyfiles-traffic-monitor",
+      "files": {
+        "x64": {
+          "url": "https://github.com/ayush1920/rustyfiles-traffic-monitor/releases/download/v0.1.3/rustyfiles-traffic-monitor-0.1.3-x64.zip",
+          "sha256": "2529c53c4664138be8aa55524ad873058d134b71ecbc9e5c710dcce013f7ea2c",
+          "size": 1789885
+        },
+        "arm64": {
+          "url": "https://github.com/ayush1920/rustyfiles-traffic-monitor/releases/download/v0.1.3/rustyfiles-traffic-monitor-0.1.3-arm64.zip",
+          "sha256": "62b2ac8f6b6b526210cd8a280a7147283d3da6bd54b34032367b586947a710f4",
+          "size": 1662567
+        }
+      },
+      "uninstall": "--uninstall",
+      "icon": "https://raw.githubusercontent.com/ayush1920/rustyfiles-traffic-monitor/v0.1.3/assets/icon.svg",
+      "summary": "Real-time network throughput, CPU, memory, disk, GPU and sensor monitor with TrafficMonitor plugin support.",
+      "description": "A native Rust system and network monitor for Windows. Tracks live upload/download speeds per adapter, CPU usage and frequency, memory, disk and GPU utilization, hardware temperatures, and daily traffic history (history_traffic.dat). Displays as a non-activating standalone HUD beside the rustyfiles Dock or Windows taskbar (free-flow or edge-snapped, with optional classic TrafficMonitor skins) and a tray icon, and follows rustyfiles' look.json live (theme, material, accent and font). Every DLL in the plugins folder (%APPDATA%\\rustyfiles-traffic-monitor\\plugins) is loaded when the monitor starts (in a separate helper process by default on x64, unless disabled in Settings). All monitoring stays 100% local by default; optional AI quota providers (Antigravity, Codex, Kiro, Copilot) start off and only contact their configured endpoints (management.<region>.kiro.dev, api.github.com/copilot_internal/user, local codex CLI, or a user-entered Hub URL) if explicitly enabled in Settings.",
+      "usage": "Install and press Open to launch the monitor. Press Open again, right-click the panel/tray icon, or double-click to open Settings, Network Details, or Traffic History. Settings and history are stored in %APPDATA%\\rustyfiles-traffic-monitor and kept on removal; --uninstall removes any user-enabled sign-in autostart entry and exits the running monitor cleanly."
     }
   ]
 }
