@@ -3,10 +3,10 @@
 A fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) (MIT) for Windows that shows your files on wooden shelves, inspired by the classic shelf-style library app of MacOS.
 
 **[Download the latest release](https://github.com/isitjuani/rustyfiles/releases/latest)** · [Installation and usage](../INSTALL-SHELF.md) · [Notes for AI assistants](../SHELF.md) · [Original README](../README.md)
-<img width="1919" height="1078" alt="shot1" src="https://github.com/user-attachments/assets/dc6b83b1-d48f-4aa9-a978-d36b6b39e102" />
-<img width="1919" height="1079" alt="shot2" src="https://github.com/user-attachments/assets/dbbbac30-6f91-42de-b232-65601578769d" />
-<img width="1919" height="1079" alt="shot3" src="https://github.com/user-attachments/assets/189ece17-f0d9-4017-828e-7a221a0206eb" />
-<img width="1919" height="1079" alt="shot4" src="https://github.com/user-attachments/assets/041de00c-1439-4917-b95c-33f3204e6a01" />
+<img width="1919" height="1078" alt="shot1" src="https://github.com/user-attachments/assets/e2e4e5aa-703a-47cb-9637-5846124a25c9" />
+<img width="1919" height="1079" alt="shot2" src="https://github.com/user-attachments/assets/59a202aa-3fd8-4945-b792-d10445424368" />
+<img width="1919" height="1079" alt="shot3" src="https://github.com/user-attachments/assets/097d698b-b6a8-4b6b-bb10-40949e835fb2" />
+<img width="1919" height="1079" alt="shot4" src="https://github.com/user-attachments/assets/b98e5d7f-d026-4c5b-abc8-06993bb724ae" />
 
 - Shelves cover the whole folder, even when it is empty
 - Edit mode with a jiggle animation: place items on any shelf, leaving empty shelves if you like
