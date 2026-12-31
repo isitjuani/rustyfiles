@@ -1,6 +1,6 @@
-# Shelf view: context for AI assistants
+# Delicious Shelf: context for AI assistants
 
-Fork of gelenmedya/rustyfiles (MIT, Rust + GPUI), base commit `bf12bb7`. The shelf view applies only to Grid > Tiles.
+Fork of gelenmedya/rustyfiles (MIT, Rust + GPUI), base commit `bf12bb7`. The Delicious Shelf applies only to Grid > Tiles.
 
 ## Map (crates/rf-app)
 | File | Role |
@@ -26,4 +26,4 @@ Extra designs live in `designs/`.
 - Layouts are keyed by file name, so renaming a file loses its place.
 - The plank sits at 88.5% of the image height.
 - `folder_view.rs` is huge: make targeted changes.
-- Build: `cargo run --release -p rf-app`. No tests cover the shelf view. See also `AGENTS.md`.
+- Build: `cargo run --release -p rf-app`. No tests cover the Delicious Shelf. See also `AGENTS.md`.

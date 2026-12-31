@@ -110,6 +110,12 @@ pub fn is_capture_exe(path: &str) -> bool {
     CAPTURE_EXES.iter().any(|e| e.eq_ignore_ascii_case(name))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The window a test on this thread passes off as a screen-capture program's.
+    pub(crate) static TEST_CAPTURE: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+}
+
 /// Whether window `hwnd` belongs to a screen-capture program. The answer for the last window asked is kept (the dock asks every
 /// half second and the panels more often; the overlay is one window while it is up), so the program is looked up once per window.
 pub fn is_capture_window(hwnd: isize) -> bool {
@@ -119,6 +125,10 @@ pub fn is_capture_window(hwnd: isize) -> bool {
     static LAST: Mutex<Option<(isize, u32, bool)>> = Mutex::new(None);
     if hwnd == 0 {
         return false;
+    }
+    #[cfg(test)]
+    if TEST_CAPTURE.get() == hwnd {
+        return true;
     }
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid)) };
@@ -761,6 +771,19 @@ pub fn on_primary() -> bool {
     on_monitor(m.rect)
 }
 
+/// The style bits, the client area and the class of the window in front, for that log line. WHY: osu! in borderless mode covers the
+/// monitor and still counts as a window with a title bar, and the answers alone do not say which bit or edge makes it one.
+fn front_style() -> String {
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW};
+    unsafe {
+        let h = GetForegroundWindow();
+        let mut class = [0u16; 128];
+        let n = GetClassNameW(h, &mut class).max(0) as usize;
+        let (style, ex) = (GetWindowLongPtrW(h, GWL_STYLE) as u32, GetWindowLongPtrW(h, GWL_EXSTYLE) as u32);
+        format!("style {style:#010x}, extended {ex:#010x}, client {:?}, class {}", client_on_screen(h), String::from_utf16_lossy(&class[..n]))
+    }
+}
+
 /// One line for the log each time the window in front, its place or the answer of [`on_primary`] changes, only with the log filter
 /// `rf_win::dock=info`. WHY: a Dock that hides seconds after a borderless game came back wrote only when it hid, so nobody could tell
 /// whether the game's window was late or our answer. The window's title stays out: people post this log.
@@ -773,7 +796,7 @@ pub(super) fn log_front(fullscreen: bool) {
     let now = (foreground(), fullscreen);
     let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
     if last.as_ref() != Some(&now) {
-        log::info!("dock: full screen on the primary monitor: {fullscreen}; in front: {:?}", now.0);
+        log::info!("dock: full screen on the primary monitor: {fullscreen}; in front: {:?}; {}", now.0, front_style());
         *last = Some(now);
     }
 }

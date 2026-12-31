@@ -17,7 +17,7 @@ A fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) (MIT) for Windo
 - Soft Dock-style shadows
 - Shelf Designs (in .zip file): Default Pine shelf, plus 5 extra designs (Nogal, Nogal Too, Nogal Three, Caoba, Caoba Too)
 - Use your own image with Shelf Design (545x192), and go back with Reset Shelf
-- No date group headers in shelf view
+- No date group headers in Delicious Shelf
 
 Turn it on with the **Delicious Shelf** button in the ribbon. Shelves show in **Grid > Tiles**. The .exe is unsigned, so Windows may show a warning.
 

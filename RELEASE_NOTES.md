@@ -1,4 +1,4 @@
-## Shelf View
+## Delicious Shelf
 
 Your files on wooden shelves, built on top of rustyfiles.
 
@@ -11,6 +11,6 @@ Your files on wooden shelves, built on top of rustyfiles.
 - Soft Dock-style shadows
 - New default Pine shelf, plus 5 extra designs (Nogal, Nogal Too, Nogal Three, Caoba, Caoba Too)
 - Use your own image with Shelf Design, and go back with Reset Shelf
-- No date group headers in shelf view
+- No date group headers in Delicious Shelf
 
 To use it, switch to **Grid > Tiles**. The .exe is unsigned, so Windows may show a warning.

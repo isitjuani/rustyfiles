@@ -1,4 +1,4 @@
-//! Opciones, orden manual y diseños de la vista de estantes (%APPDATA%\estante).
+//! Opciones, orden manual y diseños de la Delicious Shelf (%APPDATA%\estante).
 use gpui::{Image, ImageFormat};
 use std::collections::HashMap;
 use std::path::PathBuf;

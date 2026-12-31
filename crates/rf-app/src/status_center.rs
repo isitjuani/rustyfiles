@@ -705,6 +705,23 @@ fn shown_in<W: PartialEq>(owner: Option<W>, window: W, open: &[W]) -> bool {
     owner.is_none_or(|owner| owner == window || !open.contains(&owner))
 }
 
+/// The "in use" question, with the preview pane letting go of what it shows of these items first. `let_go` says whether it showed
+/// one of them; `ask` shows the question and says whether to try again.
+///
+/// WHY (issue 8326): the pane let go only when the delete began. It could show the file again while the question stood, and
+/// "Try again" then failed for as long as it was pressed, with the other program closed: only "Skip" and a new delete worked.
+/// The first time the pane was what held it, the delete is tried again without a question.
+fn ask_after_letting_go(once: &AtomicBool, let_go: impl Fn() -> bool, ask: impl FnOnce() -> bool) -> bool {
+    if let_go() && !once.swap(true, Ordering::Relaxed) {
+        return true;
+    }
+    let again = ask();
+    if again {
+        let_go();
+    }
+    again
+}
+
 /// [`start_with`] giving the operation's id (0 when there is no Status Center), for
 /// [`set_result`].
 pub fn start_with_id(
@@ -792,22 +809,26 @@ fn start_tracked(
     }));
     let htx = tx.clone();
     let held_cancel = tracker.cancel.clone();
+    let let_go_once = AtomicBool::new(false);
     tracker.in_use = Some(Box::new(move |items, held| {
-        let (rtx, rrx) = std::sync::mpsc::channel();
-        if htx.unbounded_send(Ev::InUse(items.to_vec(), held, rtx)).is_err() {
-            return false;
-        }
-        asking.store(true, Ordering::Relaxed);
-        // no reply (the window went away) or the operation cancelled meanwhile = do not try again
-        let again = loop {
-            match rrx.recv_timeout(Duration::from_millis(200)) {
-                Ok(again) => break again,
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !held_cancel.load(Ordering::Relaxed) => {}
-                Err(_) => break false,
+        let let_go = || rf_win::preview_host::release_paths(items, Duration::from_secs(2));
+        ask_after_letting_go(&let_go_once, let_go, || {
+            let (rtx, rrx) = std::sync::mpsc::channel();
+            if htx.unbounded_send(Ev::InUse(items.to_vec(), held, rtx)).is_err() {
+                return false;
             }
-        };
-        asking.store(false, Ordering::Relaxed);
-        again
+            asking.store(true, Ordering::Relaxed);
+            // no reply (the window went away) or the operation cancelled meanwhile = do not try again
+            let again = loop {
+                match rrx.recv_timeout(Duration::from_millis(200)) {
+                    Ok(again) => break again,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !held_cancel.load(Ordering::Relaxed) => {}
+                    Err(_) => break false,
+                }
+            };
+            asking.store(false, Ordering::Relaxed);
+            again
+        })
     }));
     let rtx = tx.clone();
     let room_cancel = tracker.cancel.clone();
@@ -1464,6 +1485,8 @@ fn transfer_now(
         *t.names.lock().unwrap() = replay.as_ref().map(|job| job.names.clone()).unwrap_or_default();
         // (asked before the move: afterwards a download is no longer in Downloads)
         let recent = if kind == Transfer::Move { crate::places::arrivals_under(&touched) } else { Vec::new() };
+        // (asked before the move: the mark beside the copies goes once they are away)
+        let only_copy = kind == Transfer::Move && crate::archive_view::of_a_waiting_cut(&sources);
         // our engine (conflicts asked in one list); Windows' engine when it is turned off
         // (a phone's folder or an FTP server on either side: only Windows' engine reaches them; so does the drag of a remote
         // client that waits for Windows' engine to tell it where its empty stand-in folder was dropped)
@@ -1501,7 +1524,7 @@ fn transfer_now(
         let (copied, went) = crate::undo::only_copied(pairs, &copies);
         if let Some(job) = replay {
             job.ended(went, copied, crate::undo::End::of(&r, &t));
-        } else {
+        } else if !only_copy {
             for op in crate::undo::of_transfer(kind, went, copied) {
                 if let crate::undo::UndoOp::Transferred { pairs, .. } = &op {
                     *marker.lock().unwrap() = pairs.first().map(|(_, made)| made.clone());
@@ -3357,6 +3380,34 @@ fn fmt_duration_with(secs: f32, (sec, min, hour): (&str, &str, &str)) -> String 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_preview_lets_go_before_each_try_of_an_item_in_use() {
+        use std::cell::Cell;
+        let once = std::sync::atomic::AtomicBool::new(false);
+        let (lets, asks) = (Cell::new(0), Cell::new(0));
+        let shown = Cell::new(true);
+        let run = |answer: bool| {
+            super::ask_after_letting_go(
+                &once,
+                || {
+                    lets.set(lets.get() + 1);
+                    shown.replace(false)
+                },
+                || {
+                    asks.set(asks.get() + 1);
+                    answer
+                },
+            )
+        };
+        // the pane held it: tried again with no question
+        assert!(run(false) && asks.get() == 0);
+        // shown again: asked (only one silent try a job), and let go again before the try
+        shown.set(true);
+        assert!(run(true) && asks.get() == 1 && lets.get() == 3);
+        // skipped: nothing more
+        assert!(!run(false) && asks.get() == 2 && lets.get() == 4);
+    }
+
     #[test]
     fn a_partial_move_keeps_the_tags_of_the_folder_and_the_skipped_file() {
         let dir = std::env::temp_dir().join(format!("rf-move-tags-{}", std::process::id()));
