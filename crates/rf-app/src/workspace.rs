@@ -19685,30 +19685,55 @@ mod search_message_tests {
     }
 }
 
+struct ShelfTip;
+impl gpui::Render for ShelfTip {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement as _, Styled as _};
+        gpui::div().px_2().py_1().rounded_md().bg(gpui::rgb(0x202020)).text_color(gpui::rgb(0xffffff)).text_xs().child("Shelf View")
+    }
+}
+
 fn shelf_buttons() -> Vec<gpui::AnyElement> {
-    let custom = crate::shelf::custom_design();
-    use gpui::{div, px, InteractiveElement as _, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _};
-    let button = |id: &'static str, text: &'static str, run: fn(&mut gpui::App)| {
-        div().id(id).px(px(8.)).py(px(4.)).rounded(px(4.)).border_1().border_color(gpui::rgba(0x88888880)).text_xs().cursor_pointer().child(text)
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(move |_, _, cx| { cx.stop_propagation(); run(cx); cx.refresh_windows(); })
-            .into_any_element()
+    use gpui::{deferred, div, px, rgb, AppContext as _, InteractiveElement as _, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _};
+    let item = |id: &'static str, text: &'static str, run: fn(&mut gpui::App)| {
+        div().id(id).px(px(12.)).py(px(6.)).text_xs().cursor_pointer().hover(|d| d.bg(rgb(0x444444))).child(text)
+            .on_click(move |_, _, cx| { cx.stop_propagation(); crate::shelf::toggle_menu(); run(cx); cx.refresh_windows(); })
     };
-    vec![
-        button("shelf-edit", if crate::shelf::editing() { "Done" } else { "Edit" }, |_| crate::shelf::toggle_edit()),
-        button("shelf-names", if crate::shelf::names() { "✓ Show Names" } else { "Show Names" }, |_| crate::shelf::toggle_names()),
-        button("shelf-design", "Shelf Design", |cx| {
-            let chosen = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
-            cx.spawn(async move |cx| {
-                if let Ok(Ok(Some(paths))) = chosen.await {
-                    crate::shelf::set_design(paths.first().map(|p| p.as_path()));
-                    let _ = cx.update(|cx| cx.refresh_windows());
-                }
-            })
-            .detach();
-        }),
-    ]
-    .into_iter()
-    .chain(custom.then(|| button("shelf-original", "Reset Shelf", |_| crate::shelf::set_design(None))))
-    .collect()
+    // Icono de estantería dibujado: libros sobre dos tablas.
+    let books = |heights: [f32; 4]| {
+        let row = heights.iter().fold(div().flex().items_end().gap(px(1.)).h(px(7.)), |row, h| row.child(div().w(px(3.)).h(px(*h)).bg(rgb(0xd9a85a))));
+        div().flex().flex_col().child(row).child(div().w(px(16.)).h(px(2.)).bg(rgb(0xa6703e)))
+    };
+    let icon = div().id("shelf-menu").px(px(6.)).py(px(3.)).rounded(px(4.)).cursor_pointer()
+        .flex().flex_col().items_center().gap(px(1.))
+        .child(books([7., 5., 6., 4.])).child(books([5., 7., 4., 6.]))
+        .tooltip(|_, cx| cx.new(|_| ShelfTip).into())
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(|_, _, cx| { cx.stop_propagation(); crate::shelf::toggle_menu(); cx.refresh_windows(); });
+    let mut root = div().relative().child(icon);
+    if crate::shelf::menu_open() {
+        let mut menu = div().absolute().top(px(30.)).right_0().w(px(160.)).py(px(4.)).rounded(px(6.)).bg(rgb(0x2b2b2b)).text_color(rgb(0xffffff)).occlude()
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(item("shelf-on", if crate::shelf::active() { "✓ Shelf View" } else { "Shelf View" }, |_| crate::shelf::toggle_active()));
+        if crate::shelf::active() {
+            menu = menu
+                .child(item("shelf-edit", if crate::shelf::editing() { "Done" } else { "Edit" }, |_| crate::shelf::toggle_edit()))
+                .child(item("shelf-names", if crate::shelf::names() { "✓ Show Names" } else { "Show Names" }, |_| crate::shelf::toggle_names()))
+                .child(item("shelf-design", "Shelf Design…", |cx| {
+                    let chosen = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+                    cx.spawn(async move |cx| {
+                        if let Ok(Ok(Some(paths))) = chosen.await {
+                            crate::shelf::set_design(paths.first().map(|p| p.as_path()));
+                            let _ = cx.update(|cx| cx.refresh_windows());
+                        }
+                    })
+                    .detach();
+                }));
+            if crate::shelf::custom_design() {
+                menu = menu.child(item("shelf-original", "Reset Shelf", |_| crate::shelf::set_design(None)));
+            }
+        }
+        root = root.child(deferred(menu));
+    }
+    vec![root.into_any_element()]
 }

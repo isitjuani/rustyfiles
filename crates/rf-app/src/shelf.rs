@@ -98,3 +98,19 @@ fn widen(path: &std::path::Path) -> Option<Vec<u8>> {
     wide.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some(out.into_inner())
 }
+
+static OFF: LazyLock<AtomicBool> = LazyLock::new(|| AtomicBool::new(file("off").exists()));
+static MENU: AtomicBool = AtomicBool::new(false);
+pub fn active() -> bool { !OFF.load(Relaxed) }
+pub fn toggle_active() {
+    let off = !OFF.fetch_xor(true, Relaxed);
+    if off {
+        let _ = std::fs::write(file("off"), "");
+        EDIT.store(false, Relaxed);
+    } else {
+        let _ = std::fs::remove_file(file("off"));
+    }
+    GEN.fetch_add(1, Relaxed);
+}
+pub fn menu_open() -> bool { MENU.load(Relaxed) }
+pub fn toggle_menu() { MENU.fetch_xor(true, Relaxed); }

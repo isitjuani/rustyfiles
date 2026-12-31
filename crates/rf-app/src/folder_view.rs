@@ -6249,7 +6249,7 @@ impl FolderView {
             let tags = self.tag_snap.clone();
             let win = self.win_tags.clone();
             // En estantes no hay encabezados de grupo (Today, Yesterday...): empujaban todo fuera de la tabla.
-            let group = if self.view_mode == ViewMode::Grid && self.grid_style == GridStyle::Tiles { GroupBy::None } else { self.group };
+            let group = if self.view_mode == ViewMode::Grid && self.grid_style == GridStyle::Tiles && crate::shelf::active() { GroupBy::None } else { self.group };
             let key = |i: u32| -> (u32, String) {
                 match group {
                     GroupBy::Tag => self
@@ -6472,7 +6472,7 @@ impl FolderView {
             let _ = dir;
             self.grid_units = Default::default();
             let order = crate::shelf::list("orden", &self.shelf_key().unwrap_or_default());
-            if !order.is_empty() {
+            if !order.is_empty() && crate::shelf::active() {
                 let entries = self.entries.clone();
                 self.visible.sort_by_key(|&i| order.iter().position(|n| n.as_str() == &*entries[i as usize].name).unwrap_or(usize::MAX));
             }
@@ -7058,12 +7058,12 @@ impl FolderView {
 
     /// The Grid with group headers (`GridUnit`).
     fn grid_grouped(&self) -> bool {
-        self.view_mode == ViewMode::Grid && ((!self.rows.is_empty() && self.grid_style != GridStyle::Tiles) || !self.shelf_cuts().is_empty())
+        self.view_mode == ViewMode::Grid && ((!self.rows.is_empty() && (self.grid_style != GridStyle::Tiles || !crate::shelf::active())) || !self.shelf_cuts().is_empty())
     }
 
     /// Estantes detrás de toda la carpeta, haya 0 o 1000 archivos; se mueven con el scroll.
     fn shelf_backdrop(&self, view_h: f32) -> Option<Div> {
-        if self.view_mode != ViewMode::Grid || self.grid_style != GridStyle::Tiles {
+        if self.view_mode != ViewMode::Grid || self.grid_style != GridStyle::Tiles || !crate::shelf::active() {
             return None;
         }
         let h = f32::from(self.grid_row_h()).max(1.);
@@ -7082,7 +7082,7 @@ impl FolderView {
 
     /// Modo edición: deja el ítem en el estante donde se soltó, aunque esté vacío.
     fn shelf_place(&mut self, paths: &ExternalPaths, at: Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        if !crate::shelf::editing() || self.view_mode != ViewMode::Grid || self.grid_style != GridStyle::Tiles {
+        if !crate::shelf::editing() || self.view_mode != ViewMode::Grid || (self.grid_style != GridStyle::Tiles || !crate::shelf::active()) {
             return false;
         }
         let Some(dir) = self.current_dir() else { return false };
@@ -7145,7 +7145,7 @@ impl FolderView {
 
     fn shelf_cuts(&self) -> Vec<String> {
         match self.current_dir() {
-            Some(_) if self.grid_style == GridStyle::Tiles => crate::shelf::list("cortes", &self.shelf_key().unwrap_or_default()),
+            Some(_) if self.grid_style == GridStyle::Tiles && crate::shelf::active() => crate::shelf::list("cortes", &self.shelf_key().unwrap_or_default()),
             _ => Vec::new(),
         }
     }
@@ -7203,7 +7203,7 @@ impl FolderView {
     fn grid_units_now(&mut self) -> std::rc::Rc<(Vec<GridUnit>, Vec<usize>)> {
         let key = (self.rows.len() + (crate::shelf::generation() << 32), self.visible.len(), self.grid_cols.max(1), self.grid_slices().0);
         if key != self.grid_units_for || self.grid_units.0.is_empty() {
-            self.grid_units = std::rc::Rc::new(if !self.rows.is_empty() && self.grid_style != GridStyle::Tiles {
+            self.grid_units = std::rc::Rc::new(if !self.rows.is_empty() && (self.grid_style != GridStyle::Tiles || !crate::shelf::active()) {
                 grid_units(&self.rows, key.2, key.3)
             } else {
                 // Estantes libres: cada corte empieza fila nueva; si no entra, sigue abajo.
@@ -7854,7 +7854,7 @@ impl FolderView {
         px(self.grid_thumb_px() as f32 * TILE_VISUAL)
     }
     fn grid_row_h(&self) -> Pixels {
-        if self.grid_style == GridStyle::Tiles {
+        if self.grid_style == GridStyle::Tiles && crate::shelf::active() {
             return (self.shelf_visual() / 0.78).max(px(self.name_line * 10.)).round();
         }
         match self.grid_style {
@@ -8506,7 +8506,7 @@ impl FolderView {
                     continue;
                 }
                 // Debajo del contenido: estantes vacíos.
-                Some(None) if style == GridStyle::Tiles => {
+                Some(None) if style == GridStyle::Tiles && crate::shelf::active() => {
                     out.push(div().w_full().h(slice_h).into_any_element());
                     continue;
                 }
@@ -8541,7 +8541,7 @@ impl FolderView {
                 .when(go_on && start + len >= self.visible.len(), |d| d.child(stripes_below(&p, (start / cols) % 2 == 1, 4.)));
             for c in 0..len {
                 let Some(cell) = self.grid_cell(start + c, part, &g, window, cx) else { break };
-                if style != GridStyle::Tiles || !crate::shelf::editing() {
+                if (style != GridStyle::Tiles || !crate::shelf::active()) || !crate::shelf::editing() {
                     r = r.child(cell);
                     continue;
                 }
@@ -9007,10 +9007,17 @@ impl FolderView {
         } else {
             match style {
             // (compact: the 4 px around the picture, the gap under it and half the cell's padding go, see COMPACT_TILE_SAVE)
-            GridStyle::Tiles if crate::settings::compact_items() => {
+            GridStyle::Tiles if crate::settings::compact_items() && !crate::shelf::active() => {
                 v_flex().px_1().py(px(2.)).items_center().child(div().size(visual_px).relative().flex().items_center().justify_center().child(visual).when_some(tag_dot, |d, c| d.child(crate::tags::corner_dot(c, p.card_bg)))).child(beside_name(label, mark, sync_mark)).children(size_line)
             }
             // (Photos has no tile of this kind: its pictures are `photo_cell`s, what is not a picture is drawn as Tiles)
+            GridStyle::Tiles | GridStyle::Photos if !(self.grid_style == GridStyle::Tiles && crate::shelf::active()) => v_flex()
+                .p_1()
+                .gap_1()
+                .items_center()
+                .child(div().size(visual_px + px(4.)).relative().flex().items_center().justify_center().child(visual).when_some(tag_dot, |d, c| d.child(crate::tags::corner_dot(c, p.card_bg))))
+                .child(beside_name(label, mark, sync_mark))
+                .children(size_line),
             GridStyle::Tiles | GridStyle::Photos => v_flex()
                 .px_1()
                 .items_center()
@@ -13462,7 +13469,7 @@ impl FolderView {
         } else if shown == 0 && self.loading && self.load_started.elapsed() >= SLOW_LOAD && self.rows_until_read().is_none() {
             let text = self.search_stage.map_or_else(|| t!("Yükleniyor…").to_string(), |s| s.text().to_string());
             empty_state(p, L::LoaderCircle, text, "").into_any_element()
-        } else if shown == 0 && !self.loading && !(self.view_mode == ViewMode::Grid && self.grid_style == GridStyle::Tiles) && !empty_keeps_columns(self.view_mode, self.current_dir().is_some()) {
+        } else if shown == 0 && !self.loading && !(self.view_mode == ViewMode::Grid && self.grid_style == GridStyle::Tiles && crate::shelf::active()) && !empty_keeps_columns(self.view_mode, self.current_dir().is_some()) {
             empty_state(p, L::FolderOpen, self.empty_text().to_string(), "").into_any_element()
         } else if self.view_mode == ViewMode::Columns {
             self.render_columns(p, cx)
@@ -13494,7 +13501,7 @@ impl FolderView {
                 let rows = if self.grid_grouped() { self.grid_units_now().0.len() } else { count.div_ceil(cols) };
                 let line = if self.grid_grouped() { self.grid_slices().1 } else { self.grid_row_h() };
                 let tail = self.list_tail(rows, line, self.grid_row_h(), cx);
-                uniform_list("grid", if self.grid_style == GridStyle::Tiles {
+                uniform_list("grid", if self.grid_style == GridStyle::Tiles && crate::shelf::active() {
                     let screen = (f32::from(window.viewport_size().height) / f32::from(line)).ceil() as usize;
                     let spare = if !crate::shelf::editing() { 0 } else if self.grid_grouped() { self.grid_slices().0 } else { 1 };
                     (rows + spare).max(screen + spare) + tail
