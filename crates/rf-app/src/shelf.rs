@@ -10,7 +10,6 @@ static EDIT: AtomicBool = AtomicBool::new(false);
 static GEN: AtomicUsize = AtomicUsize::new(0);
 type Lists = HashMap<(&'static str, String), Vec<String>>;
 static CACHE: LazyLock<Mutex<Lists>> = LazyLock::new(Default::default);
-static IMAGE: Mutex<Option<(Option<std::time::SystemTime>, Arc<Image>)>> = Mutex::new(None);
 
 fn file(name: &str) -> PathBuf {
     let dir = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("estante");
@@ -50,11 +49,57 @@ pub fn gap(cuts: &[String], name: &str) -> Option<usize> {
         (n == name).then(|| g.parse().unwrap_or(0))
     })
 }
-pub fn custom_design() -> bool { file("diseno.png").exists() }
-/// El PNG en uso; si es el incluido, se deja una copia para usar de plantilla.
-pub fn design_path() -> PathBuf {
-    if custom_design() {
-        return file("diseno.png");
+static TARGET: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// The folder the open menu acts on.
+pub fn set_target(dir: Option<PathBuf>, zoom: u8) {
+    *TARGET.lock().unwrap() = dir;
+    ZOOM.store(zoom as usize, Relaxed);
+}
+static ZOOM: AtomicUsize = AtomicUsize::new(0);
+/// Checked while every folder shows the same design at the same size.
+pub fn is_default() -> bool { file("universal").exists() }
+pub fn toggle_default() {
+    if is_default() {
+        let _ = std::fs::remove_file(file("universal"));
+        return;
+    }
+    make_default();
+    let _ = std::fs::remove_file(file("zoom"));
+    CACHE.lock().unwrap().retain(|k, _| k.0 != "zoom");
+    save("zoom", "*", vec![ZOOM.load(Relaxed).to_string()]);
+    let _ = std::fs::write(file("universal"), "");
+}
+fn zoom_key(dir: &std::path::Path) -> String { dir.to_string_lossy().to_lowercase() }
+/// The folder's own size, else the one for all folders. None: rustyfiles decides, as always.
+pub fn zoom_for(dir: Option<&std::path::Path>) -> Option<u8> {
+    let own = list("zoom", &zoom_key(dir?));
+    let used = if own.is_empty() { list("zoom", "*") } else { own };
+    used.first()?.parse().ok()
+}
+/// The user changed the size in this folder.
+pub fn zoomed(dir: Option<&std::path::Path>, size: u8) {
+    let Some(d) = dir else { return };
+    if zoom_for(dir).is_some_and(|old| old != size) {
+        save("zoom", &zoom_key(d), vec![size.to_string()]);
+        let _ = std::fs::remove_file(file("universal"));
+    }
+}
+fn target() -> Option<PathBuf> { TARGET.lock().unwrap().clone() }
+/// Where a folder keeps a design of its own (FNV-1a of its path, so the name stays the same between builds).
+fn own(dir: Option<&std::path::Path>) -> Option<PathBuf> {
+    let hash = dir?.to_string_lossy().to_lowercase().bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    Some(file(&format!("diseno-{hash:016x}.png")))
+}
+/// The folder's own design, else the default one.
+fn design_for(dir: Option<&std::path::Path>) -> PathBuf {
+    own(dir).filter(|p| p.exists()).unwrap_or_else(|| file("diseno.png"))
+}
+pub fn custom_design() -> bool { design_for(target().as_deref()).exists() }
+/// The PNG in use; for the built-in one, a copy is left to use as a template.
+pub fn design_path(dir: Option<&std::path::Path>) -> PathBuf {
+    let used = design_for(dir);
+    if used.exists() {
+        return used;
     }
     let template = file("shelf-template.png");
     if !template.exists() {
@@ -64,25 +109,51 @@ pub fn design_path() -> PathBuf {
     }
     template
 }
-/// Copia el PNG elegido (o vuelve al original con None).
+/// Sets the folder's design; None goes back to the default, or to the built-in one.
 pub fn set_design(path: Option<&std::path::Path>) {
+    let own = own(target().as_deref());
     match path {
-        Some(p) => { if let Ok(bytes) = std::fs::read(p) { let _ = std::fs::write(file("diseno.png"), bytes); } }
-        None => { let _ = std::fs::remove_file(file("diseno.png")); }
+        Some(p) => {
+            if let Ok(bytes) = std::fs::read(p) {
+                if std::fs::read(file("diseno.png")).ok().as_ref() != Some(&bytes) {
+                    let _ = std::fs::remove_file(file("universal"));
+                }
+                let _ = std::fs::write(own.unwrap_or_else(|| file("diseno.png")), bytes);
+            }
+        }
+        None => { let _ = std::fs::remove_file(design_for(target().as_deref())); }
     }
-    *IMAGE.lock().unwrap() = None;
+    IMAGES.lock().unwrap().clear();
 }
-pub fn image() -> Arc<Image> {
-    let stamp = std::fs::metadata(file("diseno.png")).and_then(|m| m.modified()).ok();
-    let mut cache = IMAGE.lock().unwrap();
-    if let Some((old, img)) = cache.as_ref() {
+/// The folder's design becomes the one of every folder.
+pub fn make_default() {
+    let default = file("diseno.png");
+    let used = design_for(target().as_deref());
+    if used != default {
+        let Ok(bytes) = std::fs::read(&used) else { return };
+        if std::fs::write(&default, bytes).is_err() { return; }
+    }
+    if let Some(Ok(entries)) = default.parent().map(std::fs::read_dir) {
+        for e in entries.flatten() {
+            if e.file_name().to_string_lossy().starts_with("diseno-") { let _ = std::fs::remove_file(e.path()); }
+        }
+    }
+    IMAGES.lock().unwrap().clear();
+}
+type Images = HashMap<PathBuf, (Option<std::time::SystemTime>, Arc<Image>)>;
+static IMAGES: LazyLock<Mutex<Images>> = LazyLock::new(Default::default);
+pub fn image(dir: Option<&std::path::Path>) -> Arc<Image> {
+    let used = design_for(dir);
+    let stamp = std::fs::metadata(&used).and_then(|m| m.modified()).ok();
+    let mut cache = IMAGES.lock().unwrap();
+    if let Some((old, img)) = cache.get(&used) {
         if *old == stamp {
             return img.clone();
         }
     }
-    let bytes = widen(&file("diseno.png")).unwrap_or_else(|| include_bytes!("../assets/shelf.png").to_vec());
+    let bytes = widen(&used).unwrap_or_else(|| include_bytes!("../assets/shelf.png").to_vec());
     let img = Arc::new(Image::from_bytes(ImageFormat::Png, bytes));
-    *cache = Some((stamp, img.clone()));
+    cache.insert(used, (stamp, img.clone()));
     img
 }
 // Repite el patrón 12 veces, espejando una de cada dos.

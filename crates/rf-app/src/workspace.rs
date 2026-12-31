@@ -10573,6 +10573,8 @@ impl Workspace {
             (u.is_some(), r.is_some())
         };
         let (ext_shown, dual_on, shelf_on) = (cx.global::<crate::settings::Settings>().show_extensions, self.tabs[self.active].right.is_some(), self.shelf_open);
+        let shelf_dir = self.active_view().read(cx).current_dir().map(|d| d.to_path_buf());
+        let shelf_zoom = self.active_view().read(cx).shelf_zoom();
         let popups_open = self.popups_open(cx);
         let menu_pos = move |button| if pane.is_some() { pane_bar_menu_pos(button, windows_theme) } else { bar_menu_pos(button, windows_theme, address_gone) };
         let toggles = p.toggle_colors(if accent_icons { p.accent } else { p.text });
@@ -10839,7 +10841,7 @@ impl Workspace {
                     crate::ctx_menu::BarMenu::More(this.commands_no_room[slot].clone())
                 }).into_any_element()),
                 // (in the Explorer look only: in the other one they stand in the right group)
-                "sort" => on("sort").then(|| drop("cb-sort", L::ArrowUpDown, sort_label, "Sırala ve gruplandır", can_organize, look("sort"), cx, |_, _| crate::ctx_menu::BarMenu::Sort).into_any_element()).map(|sort| h_flex().gap_1().items_center().child(sort).children(shelf_buttons(p.text.into(), p.hover.into())).into_any_element()),
+                "sort" => on("sort").then(|| drop("cb-sort", L::ArrowUpDown, sort_label, "Sırala ve gruplandır", can_organize, look("sort"), cx, |_, _| crate::ctx_menu::BarMenu::Sort).into_any_element()).map(|sort| h_flex().gap_1().items_center().child(sort).children(shelf_buttons(p.text.into(), p.hover.into(), shelf_dir.clone(), shelf_zoom)).into_any_element()),
                 "view" => on("view").then(|| {
                     drop("cb-view", L::LayoutGrid, view_label, "Görünüm", true, look("view"), cx, move |this, _| crate::ctx_menu::BarMenu::View { dual: this.tabs[this.active].right.is_some(), shelf: this.shelf_open }).into_any_element()
                 }),
@@ -11088,7 +11090,7 @@ impl Workspace {
                                 .flex_shrink_0()
                                 .into_any_element()
                         }),
-                        "sort" => (!windows_theme && on("sort")).then(|| drop("cb-sort", L::ArrowUpDown, None, "Sırala ve gruplandır", can_organize, look("sort"), cx, |_, _| crate::ctx_menu::BarMenu::Sort).into_any_element()).map(|sort| h_flex().gap_1().items_center().child(sort).children(shelf_buttons(p.text.into(), p.hover.into())).into_any_element()),
+                        "sort" => (!windows_theme && on("sort")).then(|| drop("cb-sort", L::ArrowUpDown, None, "Sırala ve gruplandır", can_organize, look("sort"), cx, |_, _| crate::ctx_menu::BarMenu::Sort).into_any_element()).map(|sort| h_flex().gap_1().items_center().child(sort).children(shelf_buttons(p.text.into(), p.hover.into(), shelf_dir.clone(), shelf_zoom)).into_any_element()),
                         "view" => (!windows_theme && on("view")).then(|| {
                             drop("cb-view", L::LayoutGrid, None, "Görünüm", true, look("view"), cx, move |this, _| crate::ctx_menu::BarMenu::View { dual: this.tabs[this.active].right.is_some(), shelf: this.shelf_open }).into_any_element()
                         }),
@@ -19958,7 +19960,7 @@ impl gpui::Render for ShelfTip {
     }
 }
 
-fn shelf_buttons(ink: gpui::Hsla, hover: gpui::Hsla) -> Vec<gpui::AnyElement> {
+fn shelf_buttons(ink: gpui::Hsla, hover: gpui::Hsla, dir: Option<std::path::PathBuf>, zoom: u8) -> Vec<gpui::AnyElement> {
     use gpui::{deferred, div, px, rgb, AppContext as _, InteractiveElement as _, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _};
     let item = |id: &'static str, text: &'static str, run: fn(&mut gpui::App)| {
         div().id(id).px(px(12.)).py(px(6.)).text_xs().cursor_pointer().hover(|d| d.bg(rgb(0x444444))).child(text)
@@ -19972,16 +19974,17 @@ fn shelf_buttons(ink: gpui::Hsla, hover: gpui::Hsla) -> Vec<gpui::AnyElement> {
         .child(board()).child(board())
         .tooltip(|_, cx| cx.new(|_| ShelfTip).into())
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(|_, _, cx| { cx.stop_propagation(); crate::shelf::toggle_menu(); cx.refresh_windows(); });
+        .on_click(move |_, _, cx| { cx.stop_propagation(); crate::shelf::set_target(dir.clone(), zoom); crate::shelf::toggle_menu(); cx.refresh_windows(); });
     let mut root = div().relative().child(icon);
     if crate::shelf::menu_open() {
-        let mut menu = div().absolute().top(px(30.)).right_0().w(px(160.)).py(px(4.)).rounded(px(6.)).bg(rgb(0x2b2b2b)).text_color(rgb(0xffffff)).occlude()
+        let mut menu = div().absolute().top(px(30.)).right_0().w(px(220.)).py(px(4.)).rounded(px(6.)).bg(rgb(0x2b2b2b)).text_color(rgb(0xffffff)).occlude()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(item("shelf-on", if crate::shelf::active() { "✓ Delicious Shelf" } else { "Delicious Shelf" }, |_| crate::shelf::toggle_active()));
         if crate::shelf::active() {
             menu = menu
-                .child(item("shelf-edit", if crate::shelf::editing() { "Done" } else { "Edit" }, |_| crate::shelf::toggle_edit()))
+                .child(item("shelf-default", if crate::shelf::is_default() { "✓ Make Default for All Folders" } else { "Make Default for All Folders" }, |_| crate::shelf::toggle_default()))
                 .child(item("shelf-names", if crate::shelf::names() { "✓ Show Names" } else { "Show Names" }, |_| crate::shelf::toggle_names()))
+                .child(item("shelf-edit", if crate::shelf::editing() { "Done" } else { "Edit" }, |_| crate::shelf::toggle_edit()))
                 .child(item("shelf-design", "Shelf Design…", |cx| {
                     let chosen = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
                     cx.spawn(async move |cx| {

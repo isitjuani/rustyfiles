@@ -6930,6 +6930,9 @@ impl FolderView {
 
     /// Per-folder memory: the user changed the view, sort or grouping of this folder.
     fn remember_layout(&mut self, cx: &mut Context<Self>) {
+        if crate::shelf::active() && self.view_mode == ViewMode::Grid && self.grid_style == GridStyle::Tiles {
+            crate::shelf::zoomed(self.current_dir().as_deref(), self.grid_size);
+        }
         self.adaptive_pending = false;
         self.pending_layout_properties = None;
         // "the same layout in all folders": one layout, kept for every new tab and the next start (Threads report: the size went back
@@ -7261,11 +7264,11 @@ impl FolderView {
         let offset = f32::from(self.scroll.0.borrow().base_handle.offset().y);
         let start = offset.rem_euclid(h) - h;
         let back = div().absolute().top_0().left_0().size_full().overflow_hidden();
-        let back = back.when(crate::shelf::editing(), |d| d.child(div().absolute().bottom_1().right_2().px_2().rounded_sm().bg(rgba(0x000000e0)).text_color(rgb(0xffffff)).text_xs().child(format!("Shelf image (545×192): {}", crate::shelf::design_path().display()))));
+        let back = back.when(crate::shelf::editing(), |d| d.child(div().absolute().bottom_1().right_2().px_2().rounded_sm().bg(rgba(0x000000e0)).text_color(rgb(0xffffff)).text_xs().child(format!("Shelf image (545×192): {}", crate::shelf::design_path(self.current_dir().as_deref()).display()))));
         let label_last = back;
         let back = div().absolute().top_0().left_0().size_full().overflow_hidden();
         let tiles = Some((0..(view_h / h).ceil() as usize + 2).fold(back, |back, i| {
-            back.child(img(crate::shelf::image()).absolute().left_0().top(px(start + i as f32 * h)).w(px(h * (6540. / 192.))).h(px(h)).object_fit(ObjectFit::Fill))
+            back.child(img(crate::shelf::image(self.current_dir().as_deref())).absolute().left_0().top(px(start + i as f32 * h)).w(px(h * (6540. / 192.))).h(px(h)).object_fit(ObjectFit::Fill))
         }));
         // la etiqueta va por encima de los estantes
         tiles.map(|t| div().absolute().top_0().left_0().size_full().child(t).child(label_last.size_full()))
@@ -8564,8 +8567,15 @@ impl FolderView {
         }
     }
 
+    pub(crate) fn shelf_zoom(&self) -> u8 { self.grid_size }
+
     /// Delicious Shelf shows its own grid while it is on, and gives the previous view back when it is off.
     fn sync_shelf(&mut self, cx: &mut Context<Self>) {
+        if crate::shelf::active() && self.view_mode == ViewMode::Grid && self.grid_style == GridStyle::Tiles {
+            if let Some(n) = crate::shelf::zoom_for(self.current_dir().as_deref()) {
+                self.grid_size = n.min(GRID_SIZES.len() as u8 - 1);
+            }
+        }
         let now = (crate::shelf::active() && self.current_dir().is_some()).then(|| format!("{:?}", self.current_dir()));
         if now == self.shelf_seen {
             return;
