@@ -1,11 +1,11 @@
 # Installation and usage (Windows)
 
 ## Install
-1. Download `rustyfiles.exe` from [Releases](https://github.com/isitjuani/rustyfiles/releases/latest).
+1. Download `rustyfiles-win-Setup.exe` from [Releases](https://github.com/isitjuani/rustyfiles/releases/latest).
 2. Run it. The file is not signed, so Windows may warn you. Choose **More info** > **Run anyway** only if you trust the source.
-3. Switch to the **Grid > Tiles** view to see the shelves.
+3. Open a folder. The **Delicious Shelf** button in the ribbon turns the shelves on and off.
 
-If the app offers to update itself, be aware that an update from the original project may replace this fork.
+It replaces an installed rustyfiles. Updates come from this fork, which merges the original project daily.
 
 ## Use
 | Action | How |
@@ -14,12 +14,13 @@ If the app offers to update itself, be aware that an update from the original pr
 | Send to Recycle Bin | **Edit**, then the ✕ on the item |
 | Move into a folder | Outside Edit mode, drag onto the folder |
 | Hide or show names | **Show Names** |
-| Change the wood | **Shelf Design**, then pick a PNG, JPG or WebP (545×192 px recommended) |
+| Change the wood of a folder | **Shelf Design**, then pick a PNG, JPG or WebP (545×192 px recommended) |
+| Use one design and zoom everywhere | **Make Default for All Folders**. It clears the designs of the other folders |
 | Go back to the default wood | **Reset Shelf** |
 
-Extra designs: download `shelf-designs.zip` from Releases and unzip it.
+Extra designs are in the [designs](designs) folder.
 
-Manual arrangements are saved per folder and per sort order, in `%APPDATA%\estante`.
+Manual arrangements are saved per folder and per sort order, in `%APPDATA%\delicious-shelf`.
 
 ## Build from source
     winget install --id Git.Git -e

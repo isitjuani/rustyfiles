@@ -13,4 +13,4 @@ Your files on wooden shelves, built on top of rustyfiles.
 - Use your own image with Shelf Design, and go back with Reset Shelf
 - No date group headers in Delicious Shelf
 
-To use it, switch to **Grid > Tiles**. The .exe is unsigned, so Windows may show a warning.
+To use it, choose **Delicious Shelf** in the ribbon. The .exe is unsigned, so Windows may show a warning.

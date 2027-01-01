@@ -11,7 +11,7 @@
 /crates/rf-mac/target/
 /.agent-screenshots/
 
-# Secretos y datos personales
+# Secrets and personal data
 .env
 .env.*
 *.pem
@@ -24,7 +24,7 @@
 id_rsa*
 id_ed25519*
 
-# Archivos locales
+# Local files
 *.log
 *.dmp
 *.patch

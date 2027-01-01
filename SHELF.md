@@ -1,6 +1,6 @@
 # Delicious Shelf: context for AI assistants
 
-Fork of gelenmedya/rustyfiles (MIT, Rust + GPUI), base commit `bf12bb7`. The Delicious Shelf applies only to Grid > Tiles.
+Fork of gelenmedya/rustyfiles (MIT, Rust + GPUI). Delicious Shelf is drawn on Grid > Tiles and switches to it by itself. `.github/workflows/delicious.yml` merges upstream daily and publishes a release.
 
 ## Map (crates/rf-app)
 | File | Role |
@@ -18,8 +18,8 @@ Extra designs live in `designs/`.
 - Edit mode: items jiggle, can be dropped on any shelf, and one spare shelf is always available.
 - Names (files and folders) sit below the icon. No group headers on shelves.
 
-## Data (`%APPDATA%\estante`)
-`orden` and `cortes`: one line per folder and sort order. Breaks are `empty_shelves/name`. `diseno.png` is the chosen design.
+## Data (`%APPDATA%\delicious-shelf`)
+`order` and `breaks`: one line per folder and sort order. Breaks are `empty_shelves/name`. `design.png` is the default design, `design-<hash>.png` the one of a single folder, and `zoom` the icon sizes.
 
 ## Caveats
 - Edit mode and Show Names are not saved between sessions.

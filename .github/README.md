@@ -1,4 +1,4 @@
-﻿# Delicious Shelf for rustyfiles
+# Delicious Shelf for rustyfiles
 
 A fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) (MIT) for Windows that shows your files on wooden shelves, inspired by the classic shelf-style library app of MacOS.
 
@@ -15,9 +15,9 @@ A fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) (MIT) for Windo
 - Items reflow when you zoom
 - Names below icons, with a Show Names toggle
 - Soft Dock-style shadows
-- Shelf Designs (in .zip file): Default Pine shelf, plus 5 extra designs (Nogal, Nogal Too, Nogal Three, Caoba, Caoba Too)
+- Shelf designs (in the [designs](../designs) folder): default Pine shelf, plus 5 extra designs (Nogal, Nogal Too, Nogal Three, Caoba, Caoba Too)
 - Use your own image with Shelf Design (545x192), and go back with Reset Shelf
 - No date group headers in Delicious Shelf
 
-Turn it on with the **Delicious Shelf** button in the ribbon. Shelves show in **Grid > Tiles**. The .exe is unsigned, so Windows may show a warning.
+Turn it on with the **Delicious Shelf** button in the ribbon. Turning it off brings your previous view back. The .exe is unsigned, so Windows may show a warning.
 

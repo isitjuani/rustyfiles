@@ -1,4 +1,4 @@
-//! Opciones, orden manual y diseños de la Delicious Shelf (%APPDATA%\estante).
+//! Options, manual order and designs of Delicious Shelf (%APPDATA%\delicious-shelf).
 use gpui::{Image, ImageFormat};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -11,18 +11,37 @@ static GEN: AtomicUsize = AtomicUsize::new(0);
 type Lists = HashMap<(&'static str, String), Vec<String>>;
 static CACHE: LazyLock<Mutex<Lists>> = LazyLock::new(Default::default);
 
-fn file(name: &str) -> PathBuf {
-    let dir = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("estante");
+static DIR: LazyLock<PathBuf> = LazyLock::new(|| {
+    let base = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default());
+    let dir = base.join("delicious-shelf");
+    let first_time = !dir.exists();
     let _ = std::fs::create_dir_all(&dir);
-    dir.join(name)
+    if first_time {
+        copy_old_data(&base.join("estante"), &dir);
+    }
+    dir
+});
+/// The first releases used other names for the folder and its files. The old folder is left as it was.
+fn copy_old_data(old: &std::path::Path, dir: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(old) else { return };
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let new = match name.as_str() {
+            "orden" => "order".to_string(),
+            "cortes" => "breaks".to_string(),
+            _ => name.replacen("diseno", "design", 1),
+        };
+        let _ = std::fs::copy(e.path(), dir.join(new));
+    }
 }
+fn file(name: &str) -> PathBuf { DIR.join(name) }
 pub fn names() -> bool { NAMES.load(Relaxed) }
 pub fn toggle_names() { NAMES.fetch_xor(true, Relaxed); }
 pub fn editing() -> bool { EDIT.load(Relaxed) }
 pub fn toggle_edit() { EDIT.fetch_xor(true, Relaxed); }
 pub fn generation() -> usize { GEN.load(Relaxed) }
 
-// kind: "orden" (orden manual) o "cortes" (nombres que empiezan estante nuevo).
+// kind: "order" (the manual order), "breaks" (the names that start a new shelf) or "zoom".
 pub fn list(kind: &'static str, dir: &str) -> Vec<String> {
     CACHE.lock().unwrap().entry((kind, dir.to_string())).or_insert_with(|| {
         let all = std::fs::read_to_string(file(kind)).unwrap_or_default();
@@ -42,7 +61,7 @@ pub fn save(kind: &'static str, dir: &str, names: Vec<String>) {
     GEN.fetch_add(1, Relaxed);
 }
 
-/// Espacios vacíos antes de `name`, si ahí empieza un estante. Formato: "vacíos/nombre".
+/// Empty shelves before `name`, when a shelf starts there. Format: "empty/name".
 pub fn gap(cuts: &[String], name: &str) -> Option<usize> {
     cuts.iter().find_map(|c| {
         let (g, n) = c.split_once('/')?;
@@ -88,11 +107,11 @@ fn target() -> Option<PathBuf> { TARGET.lock().unwrap().clone() }
 /// Where a folder keeps a design of its own (FNV-1a of its path, so the name stays the same between builds).
 fn own(dir: Option<&std::path::Path>) -> Option<PathBuf> {
     let hash = dir?.to_string_lossy().to_lowercase().bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
-    Some(file(&format!("diseno-{hash:016x}.png")))
+    Some(file(&format!("design-{hash:016x}.png")))
 }
 /// The folder's own design, else the default one.
 fn design_for(dir: Option<&std::path::Path>) -> PathBuf {
-    own(dir).filter(|p| p.exists()).unwrap_or_else(|| file("diseno.png"))
+    own(dir).filter(|p| p.exists()).unwrap_or_else(|| file("design.png"))
 }
 pub fn custom_design() -> bool { design_for(target().as_deref()).exists() }
 /// The PNG in use; for the built-in one, a copy is left to use as a template.
@@ -115,10 +134,10 @@ pub fn set_design(path: Option<&std::path::Path>) {
     match path {
         Some(p) => {
             if let Ok(bytes) = std::fs::read(p) {
-                if std::fs::read(file("diseno.png")).ok().as_ref() != Some(&bytes) {
+                if std::fs::read(file("design.png")).ok().as_ref() != Some(&bytes) {
                     let _ = std::fs::remove_file(file("universal"));
                 }
-                let _ = std::fs::write(own.unwrap_or_else(|| file("diseno.png")), bytes);
+                let _ = std::fs::write(own.unwrap_or_else(|| file("design.png")), bytes);
             }
         }
         None => { let _ = std::fs::remove_file(design_for(target().as_deref())); }
@@ -127,7 +146,7 @@ pub fn set_design(path: Option<&std::path::Path>) {
 }
 /// The folder's design becomes the one of every folder.
 pub fn make_default() {
-    let default = file("diseno.png");
+    let default = file("design.png");
     let used = design_for(target().as_deref());
     if used != default {
         let Ok(bytes) = std::fs::read(&used) else { return };
@@ -135,7 +154,7 @@ pub fn make_default() {
     }
     if let Some(Ok(entries)) = default.parent().map(std::fs::read_dir) {
         for e in entries.flatten() {
-            if e.file_name().to_string_lossy().starts_with("diseno-") { let _ = std::fs::remove_file(e.path()); }
+            if e.file_name().to_string_lossy().starts_with("design-") { let _ = std::fs::remove_file(e.path()); }
         }
     }
     IMAGES.lock().unwrap().clear();
@@ -156,7 +175,7 @@ pub fn image(dir: Option<&std::path::Path>) -> Arc<Image> {
     cache.insert(used, (stamp, img.clone()));
     img
 }
-// Repite el patrón 12 veces, espejando una de cada dos.
+// Repeats the pattern 12 times, mirroring every other one.
 fn widen(path: &std::path::Path) -> Option<Vec<u8>> {
     use image::imageops::{flip_horizontal, replace, resize, FilterType};
     let one = resize(&image::load_from_memory(&std::fs::read(path).ok()?).ok()?.to_rgba8(), 545, 192, FilterType::Lanczos3);
