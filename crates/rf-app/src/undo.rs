@@ -629,10 +629,17 @@ fn drop_spent(history: &Mutex<History>, spent: impl Fn(&Entry) -> bool) {
 /// history. The menus still offered to undo the delete, and it failed with "not found". Asked when a window comes to the front and
 /// after the emptying in this process; nothing is asked while the last operation is no delete.
 pub fn forget_emptied(cx: &App) {
-    if !HISTORY.lock().undo.last().is_some_and(|e| matches!(e.op, UndoOp::Recycled { .. })) {
-        return;
+    if let Some(look) = forgetting_emptied(cx) {
+        look.detach();
     }
-    cx.background_spawn(async { drop_spent(&HISTORY, |e| nothing_left(&e.op) && trouble(e.drives.needed(&e.op, Replay::Undo)).is_none()) }).detach();
+}
+
+/// [`forget_emptied`] for a caller that waits until it is done. `None` when there is nothing to ask the disk about.
+pub fn forgetting_emptied(cx: &App) -> Option<Task<()>> {
+    if !HISTORY.lock().undo.last().is_some_and(|e| matches!(e.op, UndoOp::Recycled { .. })) {
+        return None;
+    }
+    Some(cx.background_spawn(async { drop_spent(&HISTORY, |e| nothing_left(&e.op) && trouble(e.drives.needed(&e.op, Replay::Undo)).is_none()) }))
 }
 
 /// Reverses the most recent operation (in the background, through the Status Center).

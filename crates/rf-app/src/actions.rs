@@ -233,6 +233,11 @@ pub fn rebind(cx: &mut App) {
     cx.set_global(Bound(start..end));
 }
 
+/// Whether this process has bound the file manager's shortcuts ([`rebind`] ran at startup).
+pub(crate) fn is_bound(cx: &App) -> bool {
+    cx.has_global::<Bound>()
+}
+
 /// User overrides from settings.toml `[keybindings]`. Invalid entries are logged and skipped.
 fn bind_user(cx: &mut App) {
     let map = cx.global::<crate::settings::Settings>().keybindings.clone();
@@ -308,8 +313,8 @@ fn own_deleting_keys(cx: &App) -> Vec<String> {
 }
 
 /// Whether the user gave Backspace alone to a command: it then goes neither back nor to the folder above.
-pub(crate) fn backspace_is_taken(cx: &App) -> bool {
-    own_deleting_keys(cx).iter().any(|k| k == "backspace")
+pub(crate) fn backspace_is_taken(s: &crate::settings::Settings) -> bool {
+    s.keybindings.pairs().any(|(keys, _)| keys == "backspace")
 }
 
 /// "rustyfiles::DuplicateItems" → "DuplicateItems" (settings.toml may hold either).

@@ -1609,9 +1609,21 @@ impl MiddleIsland {
         });
         let Some(launch) = launch else { return };
         let name = app.name.clone();
+        let window = rf_win::switcher::mru::last_used_first(&app.windows).first().copied();
         std::thread::spawn(move || {
-            if let Err(e) = rf_win::dock::launch::open_files(&launch, &files) {
-                log::warn!("dock: {name} could not open the dropped files: {e:#}");
+            match rf_win::dock::launch::open_files(&launch, &files) {
+                Ok(true) => {}
+                // (an app that opens no files: its window comes forward, as a click on its icon brings it)
+                Ok(false) => {
+                    log::info!("dock: {name} opens no files");
+                    match window {
+                        Some(hwnd) => rf_win::dock::launch::activate(hwnd),
+                        None => {
+                            let _ = rf_win::dock::launch::start(&launch);
+                        }
+                    }
+                }
+                Err(e) => log::warn!("dock: {name} could not open the dropped files: {e:#}"),
             }
         });
         cx.notify();
@@ -2594,8 +2606,7 @@ impl Render for MiddleIsland {
                             d.child(div().absolute().bottom(u(-1.0)).right(u(-1.0)).size(u(r)).rounded_full().bg(look::attention_dot().hsla()).border(u(1.0)).border_color(gpui::hsla(0., 0., 1., 0.9)))
                         });
                     let hover_bg = pal.hover_fill().hsla();
-                    div()
-                        .id(("dock-item", ix))
+                    rf_ui::a11y::toggle_button(div().id(("dock-item", ix)), task_button_title(item, &self.last_groups, self.last_foreground), in_front)
                         .absolute()
                         .left(u(0.0))
                         .bottom(u(task_foot))
@@ -2787,8 +2798,7 @@ impl Render for MiddleIsland {
                             .rounded(u(4.0))
                             .bg(pal.hover_fill().hsla())
                     });
-                    div()
-                        .id(("dock-item", ix))
+                    rf_ui::a11y::toggle_button(div().id(("dock-item", ix)), item_name(item), in_front)
                         .absolute()
                         .map(|d| stand(d, edge, u(0.0), u(mb + baseline)))
                         .w(u(w))

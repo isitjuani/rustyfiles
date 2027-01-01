@@ -284,6 +284,20 @@ enum Page {
     Hashes,
 }
 
+/// Unlike automatic measurements, Windows Properties counts the cloud items in a listing (issue 8798).
+/// The second value says that some folders could not be listed.
+fn folder_totals(path: &Path, attrs: u32, cancelled: &dyn Fn() -> bool) -> Option<(rf_win::foldersize::FolderSize, bool)> {
+    #[cfg(windows)]
+    {
+        rf_win::foldersize::properties_size(path, attrs, cancelled)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = attrs;
+        crate::preview::size_cache().get_or_compute(path, cancelled, &mut |_| {}).ok().map(|fs| (fs, false))
+    }
+}
+
 /// Totals for a multi-selection.
 #[derive(Default, Clone)]
 struct Totals {
@@ -291,6 +305,8 @@ struct Totals {
     dirs: u64,
     bytes: u64,
     on_disk: u64,
+    allocation_missing: bool,
+    partial: bool,
     /// Selected folders (the selection itself, not what is inside).
     sel_dirs: u64,
     /// None before the first file; Some(Some(ext)) while every selected file has `ext`
@@ -445,7 +461,7 @@ pub struct PropsView {
     images: Entity<ImageCache>,
     page: Page,
     info: Option<Result<Info, String>>,
-    folder: Option<Option<rf_win::foldersize::FolderSize>>,
+    folder: Option<Option<(rf_win::foldersize::FolderSize, bool)>>,
     totals: Option<Totals>,
     media: Vec<(&'static str, String)>,
     name: Option<Entity<InputState>>,
@@ -751,7 +767,7 @@ impl PropsView {
                         merge_attrs(&mut acc, i.attrs, true);
                         v.attrs = attrs_from(acc);
                         if v.drive.is_none() {
-                            v.start_details(i.is_dir, cx);
+                            v.start_details(i.is_dir, i.attrs, cx);
                         }
                     }
                     v.info = l.info;
@@ -777,7 +793,6 @@ impl PropsView {
             std::thread::Builder::new()
                 .name("rf-props".into())
                 .spawn(move || {
-                    let cache = crate::preview::size_cache();
                     let mut t = Totals::default();
                     let mut acc = [None; 7];
                     let mut first_file = true;
@@ -786,16 +801,23 @@ impl PropsView {
                         if cancel.load(Ordering::Relaxed) {
                             return;
                         }
-                        let Ok(info) = rf_win::fileinfo::info_for_totals(p) else { continue };
+                        let Ok(info) = rf_win::fileinfo::info_for_totals(p) else {
+                            t.partial = true;
+                            continue;
+                        };
                         merge_attrs(&mut acc, info.attrs, i == 0);
                         if info.is_dir {
                             t.sel_dirs += 1;
                             t.dirs += 1;
-                            if let Ok(fs) = cache.get_or_compute(p, &|| cancel.load(Ordering::Relaxed), &mut |_| {}) {
+                            if let Some((fs, partial)) = folder_totals(p, info.attrs, &|| cancel.load(Ordering::Relaxed)) {
                                 t.bytes += fs.bytes;
                                 t.on_disk += fs.allocated.unwrap_or(fs.bytes);
+                                t.allocation_missing |= cfg!(windows) && fs.allocated.is_none();
+                                t.partial |= partial;
                                 t.files += fs.files;
                                 t.dirs += fs.dirs;
+                            } else {
+                                t.partial = true;
                             }
                         } else {
                             t.files += 1;
@@ -844,7 +866,7 @@ impl PropsView {
     }
 
     /// Folder contents (folders) or media properties (files), after the basic info arrived.
-    fn start_details(&mut self, is_dir: bool, cx: &mut Context<Self>) {
+    fn start_details(&mut self, is_dir: bool, attrs: u32, cx: &mut Context<Self>) {
         let Some(path) = self.single().map(Path::to_path_buf) else { return };
         let cancel = self.cancel.clone();
         if is_dir {
@@ -852,15 +874,15 @@ impl PropsView {
             let task = cx.background_spawn(async move {
                 let cancelled = || cancel.load(Ordering::Relaxed);
                 if let Some((archive, inner)) = crate::archive_view::split_inside(&path) {
-                    crate::archive_view::folder_size(&archive, &inner, &cancelled)
+                    crate::archive_view::folder_size(&archive, &inner, &cancelled).map(|fs| (fs, false))
                 } else {
-                    crate::preview::size_cache().get_or_compute(&path, &cancelled, &mut |_| {}).ok()
+                    folder_totals(&path, attrs, &cancelled)
                 }
             });
             cx.spawn(async move |this, cx| {
                 let r = task.await;
                 let _ = this.update(cx, |v, cx| {
-                    v.folder = Some(r);
+                    v.folder = r.map(Some);
                     cx.notify();
                 });
             })
@@ -1429,7 +1451,7 @@ impl PropsView {
                     card1.push(row(p, t!("Konum"), loc));
                     if i.is_dir {
                         let (size, contents) = match &self.folder {
-                            Some(Some(fs)) => (
+                            Some(Some((fs, _))) => (
                                 crate::preview::size_and_bytes(fs.bytes),
                                 format!("{} {}, {} {}", group(fs.files), t!("dosya"), group(fs.dirs), t!("klasör")),
                             ),
@@ -1437,10 +1459,13 @@ impl PropsView {
                             _ => ("—".into(), "—".into()),
                         };
                         card1.push(row(p, t!("Boyut"), size));
-                        if let Some(d) = self.folder.as_ref().and_then(|f| f.as_ref()).and_then(|fs| fs.allocated) {
+                        if let Some(d) = self.folder.as_ref().and_then(|f| f.as_ref()).and_then(|(fs, _)| fs.allocated) {
                             card1.push(row(p, t!("Disk üzerindeki boyut"), crate::preview::size_and_bytes(d)));
                         }
                         card1.push(row(p, t!("İçerik"), contents));
+                        if matches!(self.folder, Some(Some((_, true)))) {
+                            card1.push(row(p, t!("Durum"), t!("Klasör taraması sınırlıydı; sonuçlar eksik olabilir.").into()));
+                        }
                     } else {
                         card1.push(row(p, t!("Boyut"), crate::preview::size_and_bytes(i.size)));
                         if let Some(d) = i.size_on_disk {
@@ -1462,8 +1487,13 @@ impl PropsView {
             card1.push(row(p, t!("Konum"), format!("{} {dir}", t!("Tümü şurada:"))));
             let suffix = if t.done { String::new() } else { format!(" — {}", t!("hesaplanıyor…")) };
             card1.push(row(p, t!("Boyut"), format!("{}{suffix}", crate::preview::size_and_bytes(t.bytes))));
-            card1.push(row(p, t!("Disk üzerindeki boyut"), format!("{}{suffix}", crate::preview::size_and_bytes(t.on_disk))));
+            if !t.allocation_missing {
+                card1.push(row(p, t!("Disk üzerindeki boyut"), format!("{}{suffix}", crate::preview::size_and_bytes(t.on_disk))));
+            }
             card1.push(row(p, t!("İçerik"), format!("{} {}, {} {}", group(t.files), t!("dosya"), group(t.dirs), t!("klasör"))));
+            if t.partial {
+                card1.push(row(p, t!("Durum"), t!("Klasör taraması sınırlıydı; sonuçlar eksik olabilir.").into()));
+            }
         }
         out.push(card(p, card1));
 
@@ -1532,8 +1562,7 @@ impl PropsView {
         ];
         let open = self.advanced_open;
         rows.push(
-            h_flex()
-                .id("adv")
+            rf_ui::a11y::toggle_button(h_flex().id("adv"), t!("Gelişmiş öznitelikler"), open)
                 .gap_1p5()
                 .py(px(6.))
                 .items_center()
@@ -1975,8 +2004,7 @@ impl PropsView {
             let on = k == sel;
             let group = e.sid.starts_with("S-1-5-32-") || e.sid == "S-1-1-0" || e.sid == "S-1-5-11" || e.sid.starts_with("S-1-15-");
             list.push(
-                h_flex()
-                    .id(("ace", k))
+                rf_ui::a11y::option(h_flex().id(("ace", k)), e.name.clone(), on)
                     .gap_2()
                     .px_2()
                     .py(px(5.))
@@ -2182,8 +2210,7 @@ impl PropsView {
         for (k, g) in s.list.iter().enumerate() {
             let on = k == sel;
             list.push(
-                h_flex()
-                    .id(("sig", k))
+                rf_ui::a11y::option(h_flex().id(("sig", k)), g.signer.clone(), on)
                     .px_1()
                     .py(px(5.))
                     .rounded(px(4.))
@@ -2458,8 +2485,7 @@ fn value_cell(p: &Palette, group: SharedString, v: String) -> AnyElement {
         .child(div().flex_1().min_w_0().child(v))
         .when(!copy.trim().is_empty(), |d| {
             d.child(
-                div()
-                    .id(id)
+                rf_ui::a11y::button(div().id(id), t!("Kopyala"))
                     .flex_shrink_0()
                     .p(px(3.))
                     .rounded(theme::RADIUS_SM)
@@ -2547,8 +2573,7 @@ fn default_app_row(app: &rf_win::openwith::App, current: bool, ext: &str, view: 
 }
 
 fn link_button(p: &Palette, id: &'static str, icon: L, label: &'static str) -> Stateful<Div> {
-    h_flex()
-        .id(id)
+    rf_ui::a11y::link(h_flex().id(id), label)
         .gap_1p5()
         .items_center()
         .flex_shrink_0()
@@ -2596,8 +2621,7 @@ fn check_row(
         None => (Some(p.accent), Some(L::Minus)),
         Some(false) => (None, None),
     };
-    h_flex()
-        .id(id)
+    rf_ui::a11y::checkbox(h_flex().id(id), label, on == Some(true))
         .gap_3()
         .py(px(7.))
         .items_center()
@@ -2688,8 +2712,7 @@ impl Render for PropsView {
         let show_tabs = pages.len() > 1;
         let tab_btn = |pg: Page, label: &'static str| {
             let on = pg == self.page;
-            div()
-                .id(label)
+            rf_ui::a11y::tab(div().id(label), label, on)
                 .flex_1()
                 .h(px(32.))
                 .px_2()
@@ -2748,8 +2771,7 @@ impl Render for PropsView {
         };
 
         let button = |id: &'static str, label: &'static str, primary: bool| {
-            div()
-                .id(id)
+            rf_ui::a11y::button(div().id(id), label)
                 .min_w(px(88.))
                 .h(px(32.))
                 .px_4()

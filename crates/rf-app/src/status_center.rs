@@ -203,7 +203,7 @@ fn fraction_of(done: u32, total: u32, (bytes_done, bytes_total): (u64, u64)) -> 
 
 #[cfg(any(windows, test))]
 fn glance_of(ops: &[OpState]) -> Glance {
-    let running = ops.iter().rev().find(|o| o.phase == OpPhase::Running).map(|o| (o.title.clone(), percent_of(o.done, o.total, o.bytes.get())));
+    let running = ops.iter().rev().find(|o| o.phase == OpPhase::Running).map(|o| (o.title.clone(), percent_of(o.done, o.total, o.bytes.get()).map(|p| p.min(99))));
     let failed = ops.iter().rev().find_map(|o| match &o.phase {
         OpPhase::Failed(why) => Some((o.id, why.clone())),
         _ => None,
@@ -303,7 +303,7 @@ impl Ops {
     /// The newest running operation for HyperIsland: its id, title and how far it is in percent (`None` before the first report).
     #[cfg(windows)]
     pub fn newest_running(&self) -> Option<(u64, String, Option<u32>)> {
-        self.ops.iter().rev().find(|o| o.phase == OpPhase::Running).map(|o| (o.id, o.title.clone(), percent_of(o.done, o.total, o.bytes.get())))
+        self.ops.iter().rev().find(|o| o.phase == OpPhase::Running).map(|o| (o.id, o.title.clone(), percent_of(o.done, o.total, o.bytes.get()).map(|p| p.min(99))))
     }
 
     pub fn running(&self) -> usize {
@@ -338,7 +338,7 @@ impl Ops {
         if run.is_empty() {
             return None;
         }
-        let f: f32 = run.iter().map(|o| fraction_of(o.done, o.total, o.bytes.get()).unwrap_or(0.0)).sum();
+        let f: f32 = run.iter().map(|o| fraction_of(o.done, o.total, o.bytes.get()).unwrap_or(0.0).min(0.99)).sum();
         Some(f / run.len() as f32)
     }
 
@@ -605,7 +605,7 @@ impl OpState {
             title: self.title.clone(),
             current: self.current.clone(),
             phase: self.phase.clone(),
-            frac: fraction_of(self.done, self.total, b),
+            frac: fraction_of(self.done, self.total, b).map(|f| if running { f.min(0.99) } else { f }),
             bytes: (b.1 > 0).then_some(b),
             pace,
             bars: if stage == Stage::Running { self.stats.bars(self.secs()) } else { Vec::new() },
@@ -1063,10 +1063,10 @@ fn short(p: &Path) -> String {
     rf_core::history::display_name(p)
 }
 
-/// Whether one of `paths` is a whole drive or a whole share of a server (`C:\`, `\\nas\photos`), not something in one. Neither can be
-/// deleted or moved: only everything in it would go, and the drive or share itself stays, empty.
+/// Whether one of `paths` is a whole drive, a whole share of a server or a whole FTP server (`C:\`, `\\nas\photos`, `ftp://nas/`), not
+/// something in one. None can be deleted or moved: only everything in it would go, and the drive or share itself stays, empty.
 pub(crate) fn has_root(paths: &[std::path::PathBuf]) -> bool {
-    paths.iter().any(|p| p.parent().is_none())
+    paths.iter().any(|p| p.parent().is_none() || crate::network_menu::is_server_root(p))
 }
 
 /// Says why nothing was done to a drive or a share ([`has_root`]).
@@ -2995,8 +2995,7 @@ pub fn render_button(ops: &Entity<Ops>, anchored: bool, p: &Palette, cx: &App) -
     // the ring around the icon: the overall progress, a turning arc before the first report, the failed look in red
     let animate = crate::settings::animations();
     let ring_color = if unseen { p.danger } else { p.accent };
-    div()
-        .id("status-center")
+    rf_ui::a11y::toggle_button(div().id("status-center"), t!("Durum Merkezi"), open)
         // no tooltip while the flyout is open: it would sit on top of the flyout
         .when(!open, |d| d.tooltip(|_, cx| rf_ui::tooltip::label(t!("Durum Merkezi"), cx)))
         .relative()
@@ -3135,8 +3134,7 @@ pub fn render_flyout(ops: &Entity<Ops>, p: &Palette, top: Pixels, cx: &App) -> O
                             .items_center()
                             .child(div().flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Durum Merkezi")))
                             .child(
-                                div()
-                                    .id("sc-clear")
+                                rf_ui::a11y::button(div().id("sc-clear"), t!("Tamamlananları temizle")).aria_disabled(!any_finished)
                                     .px_2()
                                     .py_1()
                                     .rounded(theme::RADIUS_SM)
@@ -3160,9 +3158,9 @@ pub fn render_flyout(ops: &Entity<Ops>, p: &Palette, top: Pixels, cx: &App) -> O
 }
 
 fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyElement {
-    let frac = fraction_of(op.done, op.total, op.bytes.get());
-    let is_paused = op.paused.load(Ordering::Relaxed);
     let running = op.phase == OpPhase::Running;
+    let frac = fraction_of(op.done, op.total, op.bytes.get()).map(|f| if running { f.min(0.99) } else { f });
+    let is_paused = op.paused.load(Ordering::Relaxed);
     let (ops_e, op_id) = (ops.clone(), op.id);
     let (status, color, icon) = match &op.phase {
         OpPhase::Running if is_paused => (t!("Duraklatıldı").to_string(), p.text_secondary, L::Pause),
@@ -3221,6 +3219,10 @@ fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyEleme
                     let expanded = ops.read(cx).is_expanded(op_id);
                     div()
                         .id(("op-title", op.id as usize))
+                        .when(has_names, {
+                            let title = op.title.clone();
+                            move |d| rf_ui::a11y::toggle_button(d, title, expanded)
+                        })
                         .text_sm()
                         .when(!expanded, |d| d.line_clamp(2).text_ellipsis())
                         .when(has_names, |d| d.cursor_pointer())
@@ -3267,8 +3269,7 @@ fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyEleme
                         }))
                         .children(op.action.as_ref().filter(|_| !running || op.live).map(|(label, run)| {
                             let run = run.clone();
-                            div()
-                                .id(("op-act", op.id as usize))
+                            rf_ui::a11y::button(div().id(("op-act", op.id as usize)), label.clone())
                                 .flex_shrink_0()
                                 .h(px(24.))
                                 .flex()
@@ -3286,8 +3287,7 @@ fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyEleme
         )
         .when(running && !op.cloud_transfer, |d| {
             d.child(
-                div()
-                    .id(("op-pause", op.id as usize))
+                rf_ui::a11y::button(div().id(("op-pause", op.id as usize)), if is_paused { t!("Devam et") } else { t!("Duraklat") })
                     .size(px(24.))
                     .flex_shrink_0()
                     .flex()
@@ -3305,8 +3305,7 @@ fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyEleme
             )
         })
         .child(
-            div()
-                .id(("op-x", op.id as usize))
+            rf_ui::a11y::button(div().id(("op-x", op.id as usize)), if running { t!("İptal") } else { t!("Kapat") })
                 .size(px(24.))
                 .flex_shrink_0()
                 .flex()
@@ -3391,6 +3390,14 @@ fn fmt_duration_with(secs: f32, (sec, min, hour): (&str, &str, &str)) -> String 
 
 #[cfg(test)]
 mod tests {
+    /// Issue 7499: in Arabic the button is at the left end of the bar.
+    #[test]
+    fn the_popup_opens_on_the_side_of_its_button() {
+        use gpui::px;
+        assert_eq!(super::popup_left(px(1000.), false), px(592.));
+        assert_eq!(super::popup_left(px(1000.), true), px(8.));
+    }
+
     #[test]
     fn the_preview_lets_go_before_each_try_of_an_item_in_use() {
         use std::cell::Cell;
@@ -3469,6 +3476,7 @@ mod tests {
         // (the way the list of a server's shares names them)
         assert!(super::has_root(&[std::path::Path::new(r"\\nas").join("photos")]));
         assert!(!root(r"\\nas\photos\2026") && !root(r"D:\photos") && !root("ftp://nas/photos"));
+        assert!(root("ftp://192.0.2.1:2221/"));
     }
 
     /// Issues 5064 and 4376: an empty folder of the temp folder (FileZilla's and WinSCP's drag) goes to Windows' engine; a folder
@@ -3599,6 +3607,9 @@ mod tests {
         assert_eq!(g.failed, Some((1, "access denied".into())));
         let g = glance_of(&ops[..3]);
         assert_eq!(g.running, Some(("move".into(), Some(25))));
+        // a running operation still flushing data must not claim 100% (issue 1408)
+        let flushing = [op(10, "copy", OpPhase::Running, 4, 4)];
+        assert_eq!(glance_of(&flushing).running, Some(("copy".into(), Some(99))));
         // a download is one item until it ends: its bytes say how far it is
         assert_eq!(super::percent_of(0, 1, (170, 309)), Some(55));
         assert_eq!(super::percent_of(1, 4, (0, 0)), Some(25), "no bytes counted: by the items");
@@ -3608,8 +3619,8 @@ mod tests {
         // the newest failure wins, and a finished operation is not "running"
         let ops = [op(1, "a", OpPhase::Failed("x".into()), 0, 1), op(2, "b", OpPhase::Failed("y".into()), 0, 1), op(3, "c", OpPhase::Cancelled, 0, 1)];
         assert_eq!(glance_of(&ops), Glance { running: None, failed: Some((2, "y".into())) });
-        // done past total does not exceed 100
-        assert_eq!(glance_of(&[op(1, "z", OpPhase::Running, 9, 4)]).running, Some(("z".into(), Some(100))));
+        // done past total stays at 99 while still running (issue 1408)
+        assert_eq!(glance_of(&[op(1, "z", OpPhase::Running, 9, 4)]).running, Some(("z".into(), Some(99))));
     }
 
     #[test]
@@ -4161,8 +4172,13 @@ pub fn sync_popup(ops: &Entity<Ops>, cx: &mut App) {
     }
 }
 
+/// Where the popup starts in a window of `width`, so that it is under its button: 8 px in from the window's right edge, or from its left
+/// one when the layout is right to left. (Issue 7499: only [`render_flyout`] had this, and the popup opened at the far side.)
+fn popup_left(width: Pixels, rtl: bool) -> Pixels {
+    if rtl { px(8.) } else { width - px(8. + FLYOUT_W) }
+}
+
 fn open_popup(ops: &Entity<Ops>, owner: AnyWindowHandle, cx: &mut App) -> Option<AnyWindowHandle> {
-    // anchored under the title-bar button: right edge 8 px in from the window's
     let explorer_style = cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
     let (origin, width, dark, display, surface) = owner
         .update(cx, |_, w, cx| {
@@ -4171,7 +4187,7 @@ fn open_popup(ops: &Entity<Ops>, owner: AnyWindowHandle, cx: &mut App) -> Option
         })
         .ok()?;
     let top = ops.read(cx).under.map_or(theme::titlebar_h() + px(theme::address_row_h(false) - 4.), |bottom| bottom + px(4.));
-    let x = origin.x + width - px(8. + FLYOUT_W);
+    let x = origin.x + popup_left(width, gpui::layout_rtl());
     let bounds = Bounds::new(point(x, origin.y + top), size(px(FLYOUT_W), px(120.)));
     let opts = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -4309,8 +4325,7 @@ fn panel(ops: &Entity<Ops>, p: &Palette, cx: &App) -> Div {
                 .items_center()
                 .child(div().flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Durum Merkezi")))
                 .child(
-                    div()
-                        .id("sc-clear")
+                    rf_ui::a11y::button(div().id("sc-clear"), t!("Tamamlananları temizle")).aria_disabled(!any_finished)
                         .px_2()
                         .py_1()
                         .rounded(theme::RADIUS_SM)
@@ -4366,8 +4381,7 @@ fn update_row(p: &Palette) -> Option<AnyElement> {
                     )
                     .when(ready, |d| {
                         d.child(
-                            div()
-                                .id("sc-update-restart")
+                            rf_ui::a11y::button(div().id("sc-update-restart"), if store { t!("Microsoft Store'da aç") } else { t!("Yeniden başlat") })
                                 .px_3()
                                 .py_1()
                                 .rounded(theme::RADIUS_SM)
@@ -4447,8 +4461,7 @@ pub fn update_toast(p: &Palette, picker: bool, dismissed: Option<&str>) -> Optio
                             .child(div().text_xs().text_color(p.text_secondary).child(line)),
                     )
                     .child(
-                        div()
-                            .id("update-toast-restart")
+                        rf_ui::a11y::button(div().id("update-toast-restart"), t!("Yeniden başlat"))
                             .ml_2()
                             .px_3()
                             .py_1p5()
@@ -4465,8 +4478,7 @@ pub fn update_toast(p: &Palette, picker: bool, dismissed: Option<&str>) -> Optio
                             }),
                     )
                     .child(
-                        div()
-                            .id("update-toast-later")
+                        rf_ui::a11y::button(div().id("update-toast-later"), t!("Sonra"))
                             .px_3()
                             .py_1p5()
                             .rounded(theme::RADIUS_SM)
