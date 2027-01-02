@@ -11,7 +11,7 @@ Fork of gelenmedya/rustyfiles (MIT, Rust + GPUI). Delicious Shelf is drawn on Gr
 | `assets/shelf.png` | Default design: 545×192 pattern, mirrored 12 times (6540×192) |
 | `assets/shadow.png` | Oval shadow |
 
-Extra designs live in `designs/`.
+The other built-in designs are in `designs/` and listed in `PRESETS` (`src/shelf.rs`). To add one, put a 545×192 image there and a line in the list.
 
 ## Expected behavior
 - Shelves fill the whole view, with any number of files.
@@ -19,11 +19,11 @@ Extra designs live in `designs/`.
 - Names (files and folders) sit below the icon. No group headers on shelves.
 
 ## Data (`%APPDATA%\delicious-shelf`)
-`order` and `breaks`: one line per folder and sort order. Breaks are `empty_shelves/name`. `design.png` is the default design, `design-<hash>.png` the one of a single folder, and `zoom` the icon sizes.
+`order` and `breaks`: one line per folder and sort order. Breaks are `empty_shelves/name`. `design.png` is the default design, `design-<hash>.png` the one of a single folder, and `zoom` the icon sizes. A design file is an image, or the text `preset:<name>`.
 
 ## Caveats
 - Edit mode and Show Names are not saved between sessions.
 - Layouts are keyed by file name, so renaming a file loses its place.
 - The plank sits at 88.5% of the image height.
 - `folder_view.rs` is huge: make targeted changes.
-- Build: `cargo run --release -p rf-app`. No tests cover the Delicious Shelf. See also `AGENTS.md`.
+- Build: `cargo run --release -p rf-app`. Few tests cover it (`cargo test -p rf-app shelf::`). See also `AGENTS.md`.

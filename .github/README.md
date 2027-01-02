@@ -11,8 +11,10 @@ A fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) (MIT) for Windo
 - Items reflow when you zoom
 - Names below icons, with a Show Names toggle
 - Soft Dock-style shadows
-- Shelf designs (in the [designs](../designs) folder): default Pine shelf, plus 5 extra designs (Nogal, Nogal Too, Nogal Three, Caoba, Caoba Too)
-- Use your own image with Shelf Design (545x192), and go back with Reset Shelf
+- 10 built-in designs in the menu: Pine (default), Birch, Cherry, Hickory, Mahogany, Poplar, Red Oak, Soft Maple, Walnut and Walnut Too
+- A design per folder, or one design and size for all folders
+- Use your own 545x192 image with **Shelf Design > Choose Image**, and go back with **Reset Shelf**
+- Size slider for icons and shelves
 - No date group headers in Delicious Shelf
 
 Turn it on with the **Delicious Shelf** button in the ribbon. Turning it off brings your previous view back. The .exe is unsigned, so Windows may show a warning.

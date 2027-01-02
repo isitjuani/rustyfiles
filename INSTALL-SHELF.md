@@ -14,11 +14,10 @@ It replaces an installed rustyfiles. Updates come from this fork, which merges t
 | Send to Recycle Bin | **Edit**, then the ✕ on the item |
 | Move into a folder | Outside Edit mode, drag onto the folder |
 | Hide or show names | **Show Names** |
-| Change the wood of a folder | **Shelf Design**, then pick a PNG, JPG or WebP (545×192 px recommended) |
+| Change the wood of a folder | **Shelf Design**, then one of the built-in designs, or **Choose Image…** for a PNG, JPG or WebP of exactly 545×192 px |
+| Change the size of icons and shelves | The **Size** slider in the same menu. Double-click it for the default size |
 | Use one design and zoom everywhere | **Make Default for All Folders**. It clears the designs of the other folders |
-| Go back to the default wood | **Reset Shelf** |
-
-Extra designs are in the [designs](designs) folder.
+| Go back to the default wood | **Shelf Design**, then **Reset Shelf** |
 
 Manual arrangements are saved per folder and per sort order, in `%APPDATA%\delicious-shelf`.
 

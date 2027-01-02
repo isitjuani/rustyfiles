@@ -114,34 +114,88 @@ fn design_for(dir: Option<&std::path::Path>) -> PathBuf {
     own(dir).filter(|p| p.exists()).unwrap_or_else(|| file("design.png"))
 }
 pub fn custom_design() -> bool { design_for(target().as_deref()).exists() }
-/// The PNG in use; for the built-in one, a copy is left to use as a template.
-pub fn design_path(dir: Option<&std::path::Path>) -> PathBuf {
-    let used = design_for(dir);
-    if used.exists() {
-        return used;
+
+/// The designs that come with the app, by name. The first one is the default. To add one, put an image of 545×192, or of
+/// the same shape, in `designs/` and a line here.
+const PRESETS: [(&str, &[u8]); 10] = [
+    ("Pine", include_bytes!("../assets/shelf.png")),
+    ("Birch", include_bytes!("../../../designs/Birch.jpeg")),
+    ("Cherry", include_bytes!("../../../designs/Cherry.jpeg")),
+    ("Hickory", include_bytes!("../../../designs/Hickory.jpeg")),
+    ("Mahogany", include_bytes!("../../../designs/Mahogany.jpeg")),
+    ("Poplar", include_bytes!("../../../designs/Poplar.jpeg")),
+    ("Red Oak", include_bytes!("../../../designs/Red Oak.jpeg")),
+    ("Soft Maple", include_bytes!("../../../designs/Soft Maple.jpeg")),
+    ("Walnut", include_bytes!("../../../designs/Walnut.jpeg")),
+    ("Walnut Too", include_bytes!("../../../designs/Walnut too.jpeg")),
+];
+/// A design file holds an image of the user's, or this and the name of a preset.
+const PRESET: &str = "preset:";
+/// The preset a design file stands for. None: an image of the user's.
+fn preset_in(bytes: &[u8]) -> Option<usize> {
+    match bytes.strip_prefix(PRESET.as_bytes()) {
+        // (a preset that a later version took out: the default one)
+        Some(name) => Some(PRESETS.iter().position(|p| p.0.as_bytes() == name).unwrap_or(0)),
+        // (picked by hand from the designs folder, before the presets were in the menu)
+        None => PRESETS.iter().position(|p| p.1 == bytes),
     }
-    let template = file("shelf-template.png");
-    if !template.exists() {
-        if let Ok(img) = image::load_from_memory(include_bytes!("../assets/shelf.png")) {
-            let _ = img.crop_imm(0, 0, 545, 192).save(&template);
-        }
-    }
-    template
 }
-/// Sets the folder's design; None goes back to the default, or to the built-in one.
-pub fn set_design(path: Option<&std::path::Path>) {
-    let own = own(target().as_deref());
-    match path {
-        Some(p) => {
-            if let Ok(bytes) = std::fs::read(p) {
-                if std::fs::read(file("design.png")).ok().as_ref() != Some(&bytes) {
-                    let _ = std::fs::remove_file(file("universal"));
-                }
-                let _ = std::fs::write(own.unwrap_or_else(|| file("design.png")), bytes);
-            }
-        }
-        None => { let _ = std::fs::remove_file(design_for(target().as_deref())); }
+/// The design of `dir`: its preset, or None for an image of the user's.
+fn preset_of(dir: Option<&std::path::Path>) -> Option<usize> {
+    std::fs::read(design_for(dir)).map_or(Some(0), |bytes| preset_in(&bytes))
+}
+/// The preset of the folder the menu acts on.
+pub fn current_preset() -> Option<usize> { preset_of(target().as_deref()) }
+/// The presets for the menu: each name with a small picture.
+pub fn presets() -> &'static [(&'static str, Arc<Image>)] {
+    static SMALL: LazyLock<Vec<(&'static str, Arc<Image>)>> = LazyLock::new(|| {
+        PRESETS.iter().filter_map(|(name, bytes)| {
+            let one = image::load_from_memory(bytes).ok()?;
+            let one = if one.width() == WIDTH * 12 { one.crop_imm(0, 0, WIDTH, HEIGHT) } else { one };
+            let one = one.resize_exact(182, 64, image::imageops::FilterType::Triangle);
+            Some((*name, Arc::new(Image::from_bytes(ImageFormat::Png, png(&one.to_rgba8())?))))
+        }).collect()
+    });
+    &SMALL
+}
+/// What Edit mode says about the design in use.
+pub fn design_label(dir: Option<&std::path::Path>) -> String {
+    match preset_of(dir) {
+        Some(i) => format!("Shelf design: {}", PRESETS[i].0),
+        None => format!("Shelf image: {}", design_for(dir).display()),
     }
+}
+/// The size of a shelf's image.
+pub const WIDTH: u32 = 545;
+pub const HEIGHT: u32 = 192;
+static NOTE: Mutex<Option<String>> = Mutex::new(None);
+/// Why the last image was not taken.
+pub fn note() -> Option<String> { NOTE.lock().unwrap().clone() }
+
+fn write_design(bytes: &[u8]) {
+    let default = std::fs::read(file("design.png")).ok();
+    if default.as_deref().map_or(Some(0), preset_in) != preset_in(bytes) || (preset_in(bytes).is_none() && default.as_deref() != Some(bytes)) {
+        let _ = std::fs::remove_file(file("universal"));
+    }
+    let _ = std::fs::write(own(target().as_deref()).unwrap_or_else(|| file("design.png")), bytes);
+    *NOTE.lock().unwrap() = None;
+    IMAGES.lock().unwrap().clear();
+}
+pub fn set_preset(i: usize) { write_design(format!("{PRESET}{}", PRESETS[i].0).as_bytes()); }
+/// Takes an image of the user's, if it has the size of a shelf. If not, the menu opens again and says why.
+pub fn set_image(path: &std::path::Path) {
+    let problem = match std::fs::read(path).ok().and_then(|bytes| Some((image::load_from_memory(&bytes).ok()?, bytes))) {
+        Some((img, bytes)) if (img.width(), img.height()) == (WIDTH, HEIGHT) => return write_design(&bytes),
+        Some((img, _)) => format!("That image is {}×{}. It has to be {WIDTH}×{HEIGHT}.", img.width(), img.height()),
+        None => "That file could not be read as an image.".to_string(),
+    };
+    *NOTE.lock().unwrap() = Some(problem);
+    MENU.store(true, Relaxed);
+    DESIGNS.store(true, Relaxed);
+}
+/// Takes the folder's design away: back to the default one, or to the built-in one.
+pub fn reset_design() {
+    let _ = std::fs::remove_file(design_for(target().as_deref()));
     IMAGES.lock().unwrap().clear();
 }
 /// The folder's design becomes the one of every folder.
@@ -159,33 +213,45 @@ pub fn make_default() {
     }
     IMAGES.lock().unwrap().clear();
 }
-type Images = HashMap<PathBuf, (Option<std::time::SystemTime>, Arc<Image>)>;
+type Images = HashMap<(PathBuf, bool), (Option<std::time::SystemTime>, Arc<Image>)>;
 static IMAGES: LazyLock<Mutex<Images>> = LazyLock::new(Default::default);
-pub fn image(dir: Option<&std::path::Path>) -> Arc<Image> {
+/// The shelf's picture. `small`: at half its size, for the low shelves, where the whole one would shimmer.
+pub fn image(dir: Option<&std::path::Path>, small: bool) -> Arc<Image> {
     let used = design_for(dir);
     let stamp = std::fs::metadata(&used).and_then(|m| m.modified()).ok();
     let mut cache = IMAGES.lock().unwrap();
-    if let Some((old, img)) = cache.get(&used) {
+    if let Some((old, img)) = cache.get(&(used.clone(), small)) {
         if *old == stamp {
             return img.clone();
         }
     }
-    let bytes = widen(&used).unwrap_or_else(|| include_bytes!("../assets/shelf.png").to_vec());
+    let bytes = match preset_of(dir) {
+        Some(i) => widen(PRESETS[i].1, small),
+        None => std::fs::read(&used).ok().and_then(|bytes| widen(&bytes, small)),
+    };
+    let bytes = bytes.unwrap_or_else(|| PRESETS[0].1.to_vec());
     let img = Arc::new(Image::from_bytes(ImageFormat::Png, bytes));
-    cache.insert(used, (stamp, img.clone()));
+    cache.insert((used, small), (stamp, img.clone()));
     img
 }
-// Repeats the pattern 12 times, mirroring every other one.
-fn widen(path: &std::path::Path) -> Option<Vec<u8>> {
+/// Repeats the pattern 12 times, mirroring every other one.
+fn widen(bytes: &[u8], small: bool) -> Option<Vec<u8>> {
     use image::imageops::{flip_horizontal, replace, resize, FilterType};
-    let one = resize(&image::load_from_memory(&std::fs::read(path).ok()?).ok()?.to_rgba8(), 545, 192, FilterType::Lanczos3);
+    let img = image::load_from_memory(bytes).ok()?;
+    // (the built-in design is wide already)
+    let img = if img.width() == WIDTH * 12 { img.crop_imm(0, 0, WIDTH, HEIGHT) } else { img };
+    let (w, h) = if small { (WIDTH / 2, HEIGHT / 2) } else { (WIDTH, HEIGHT) };
+    let one = resize(&img.to_rgba8(), w, h, FilterType::Lanczos3);
     let mirrored = flip_horizontal(&one);
-    let mut wide = image::RgbaImage::new(545 * 12, 192);
+    let mut wide = image::RgbaImage::new(w * 12, h);
     for i in 0..12i64 {
-        replace(&mut wide, if i % 2 == 0 { &one } else { &mirrored }, i * 545, 0);
+        replace(&mut wide, if i % 2 == 0 { &one } else { &mirrored }, i * i64::from(w), 0);
     }
+    png(&wide)
+}
+fn png(img: &image::RgbaImage) -> Option<Vec<u8>> {
     let mut out = std::io::Cursor::new(Vec::new());
-    wide.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    img.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some(out.into_inner())
 }
 
@@ -203,4 +269,50 @@ pub fn toggle_active() {
     GEN.fetch_add(1, Relaxed);
 }
 pub fn menu_open() -> bool { MENU.load(Relaxed) }
-pub fn toggle_menu() { MENU.fetch_xor(true, Relaxed); }
+static DESIGNS: AtomicBool = AtomicBool::new(false);
+static CLOSED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+pub fn designs_open() -> bool { DESIGNS.load(Relaxed) }
+pub fn toggle_designs() {
+    DESIGNS.fetch_xor(true, Relaxed);
+    *NOTE.lock().unwrap() = None;
+}
+pub fn close_menu() {
+    MENU.store(false, Relaxed);
+    DESIGNS.store(false, Relaxed);
+    *NOTE.lock().unwrap() = None;
+}
+/// A press outside the menu. On the menu's own button it comes just before the button's click, which must not open it again.
+pub fn press_outside() {
+    close_menu();
+    *CLOSED.lock().unwrap() = Some(std::time::Instant::now());
+}
+pub fn toggle_menu() {
+    let just_closed = CLOSED.lock().unwrap().take().is_some_and(|at| at.elapsed().as_millis() < 500);
+    if menu_open() || just_closed { close_menu() } else { MENU.store(true, Relaxed) }
+}
+/// The size the menu's slider was moved to.
+pub fn set_zoom(size: u8) { ZOOM.store(size as usize, Relaxed); }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_preset_makes_a_shelf_at_both_sizes() {
+        for (name, bytes) in PRESETS {
+            for (small, size) in [(false, (6540, 192)), (true, (3264, 96))] {
+                let wide = image::load_from_memory(&widen(bytes, small).unwrap()).unwrap();
+                assert_eq!((wide.width(), wide.height()), size, "{name}");
+            }
+        }
+        assert_eq!(presets().len(), PRESETS.len());
+    }
+
+    #[test]
+    fn a_design_file_tells_a_preset_from_an_image() {
+        assert_eq!(preset_in(b"preset:Cherry"), Some(2));
+        assert_eq!(preset_in(b"preset:No longer here"), Some(0));
+        assert_eq!(preset_in(PRESETS[4].1), Some(4));
+        assert_eq!(preset_in(b"some image"), None);
+    }
+}

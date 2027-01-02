@@ -7432,11 +7432,14 @@ impl FolderView {
         let offset = f32::from(self.scroll.0.borrow().base_handle.offset().y);
         let start = offset.rem_euclid(h) - h;
         let back = div().absolute().top_0().left_0().size_full().overflow_hidden();
-        let back = back.when(crate::shelf::editing(), |d| d.child(div().absolute().bottom_1().right_2().px_2().rounded_sm().bg(rgba(0x000000e0)).text_color(rgb(0xffffff)).text_xs().child(format!("Shelf image (545×192): {}", crate::shelf::design_path(self.current_dir().as_deref()).display()))));
+        let back = back.when(crate::shelf::editing(), |d| d.child(div().absolute().bottom_1().right_2().px_2().rounded_sm().bg(rgba(0x000000e0)).text_color(rgb(0xffffff)).text_xs().child(crate::shelf::design_label(self.current_dir().as_deref()))));
         let label_last = back;
         let back = div().absolute().top_0().left_0().size_full().overflow_hidden();
-        let tiles = Some((0..(view_h / h).ceil() as usize + 2).fold(back, |back, i| {
-            back.child(img(crate::shelf::image(self.current_dir().as_deref())).absolute().left_0().top(px(start + i as f32 * h)).w(px(h * (6540. / 192.))).h(px(h)).object_fit(ObjectFit::Fill))
+        let (wide, image) = (h * (6540. / 192.), crate::shelf::image(self.current_dir().as_deref(), h <= 96.));
+        // (a low shelf's picture is narrower than a wide window: it goes on beside itself, and its ends meet)
+        let across = (f32::from(self.content_width) / wide).ceil().max(1.) as usize;
+        let tiles = Some((0..((view_h / h).ceil() as usize + 2) * across).fold(back, |back, i| {
+            back.child(img(image.clone()).absolute().left(px((i % across) as f32 * wide)).top(px(start + (i / across) as f32 * h)).w(px(wide)).h(px(h)).object_fit(ObjectFit::Fill))
         }));
         // the label goes above the shelves
         tiles.map(|t| div().absolute().top_0().left_0().size_full().child(t).child(label_last.size_full()))
@@ -8220,7 +8223,7 @@ impl FolderView {
     }
     fn grid_row_h(&self) -> Pixels {
         if self.grid_style == GridStyle::Tiles && crate::shelf::active() {
-            return (self.shelf_visual() / 0.78).max(px(self.name_line * 10.)).round();
+            return (self.shelf_visual() / 0.78).round();
         }
         match self.grid_style {
             GridStyle::Photos => px(photos::OTHER_PITCH),
@@ -8742,6 +8745,15 @@ impl FolderView {
     }
 
     pub(crate) fn shelf_zoom(&self) -> u8 { self.grid_size }
+    /// The size from Delicious Shelf's own menu. Only where the shelves are shown.
+    pub(crate) fn set_shelf_zoom(&mut self, size: u8, cx: &mut Context<Self>) {
+        if self.shelf_shown() && size != self.grid_size {
+            self.set_layout_size(size, cx);
+        }
+    }
+    pub(crate) fn shelf_shown(&self) -> bool {
+        crate::shelf::active() && self.view_mode == ViewMode::Grid && self.grid_style == GridStyle::Tiles
+    }
 
     /// Delicious Shelf shows its own grid while it is on, and gives the previous view back when it is off.
     fn sync_shelf(&mut self, cx: &mut Context<Self>) {
@@ -9454,12 +9466,14 @@ impl FolderView {
                         .child(div().size(visual_px).relative().top(sink).flex().items_end().justify_center().child(visual)
                             .when_some(tag_dot, |d, c| d.child(crate::tags::corner_dot(c, p.card_bg))));
                         // the name on the front of the plank, and the text in the middle of its box
-                        let drop = ((g.row_h * 0.115 - px(16.)) * 0.6).clamp(px(2.), px(8.));
+                        let drop = ((g.row_h * 0.115 - px(16.)) * 0.6).clamp(px(0.), px(8.));
+                        // (the two lowest shelves leave less room before the icons of the next one)
+                        let (name_h, name_text) = if g.row_h < px(100.) { (px(12.), px(9.)) } else { (px(16.), px(12.)) };
                     let d = d.child(icon);
                     if renaming_here {
                         d.child(beside_name(label, mark, sync_mark))
                     } else if crate::shelf::names() {
-                        d.child(div().max_w_full().flex_shrink_0().mt(drop).h(px(16.)).pb(px(2.)).px_1().rounded_sm().text_xs().line_height(px(14.)).truncate().bg(rgba(0x00000066)).text_color(rgb(0xffffff)).child(name))
+                        d.child(div().max_w_full().flex_shrink_0().mt(drop).h(name_h).pb(px(2.)).px_1().rounded_sm().text_size(name_text).line_height(name_h - px(2.)).truncate().bg(rgba(0x00000066)).text_color(rgb(0xffffff)).child(name))
                     } else {
                         d
                     }
