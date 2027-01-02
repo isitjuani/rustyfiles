@@ -8223,7 +8223,7 @@ impl FolderView {
     }
     fn grid_row_h(&self) -> Pixels {
         if self.grid_style == GridStyle::Tiles && crate::shelf::active() {
-            return (self.shelf_visual() / 0.78).round();
+            return (self.shelf_visual() / 0.78 * crate::shelf::HEIGHTS[crate::shelf::height_for(self.current_dir().as_deref())].1).round();
         }
         match self.grid_style {
             GridStyle::Photos => px(photos::OTHER_PITCH),

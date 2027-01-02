@@ -41,7 +41,7 @@ pub fn editing() -> bool { EDIT.load(Relaxed) }
 pub fn toggle_edit() { EDIT.fetch_xor(true, Relaxed); }
 pub fn generation() -> usize { GEN.load(Relaxed) }
 
-// kind: "order" (the manual order), "breaks" (the names that start a new shelf) or "zoom".
+// kind: "order" (the manual order), "breaks" (the names that start a new shelf), "zoom" or "height".
 pub fn list(kind: &'static str, dir: &str) -> Vec<String> {
     CACHE.lock().unwrap().entry((kind, dir.to_string())).or_insert_with(|| {
         let all = std::fs::read_to_string(file(kind)).unwrap_or_default();
@@ -84,8 +84,11 @@ pub fn toggle_default() {
     }
     make_default();
     let _ = std::fs::remove_file(file("zoom"));
-    CACHE.lock().unwrap().retain(|k, _| k.0 != "zoom");
+    let height = height_for(target().as_deref());
+    let _ = std::fs::remove_file(file("height"));
+    CACHE.lock().unwrap().retain(|k, _| k.0 != "zoom" && k.0 != "height");
     save("zoom", "*", vec![ZOOM.load(Relaxed).to_string()]);
+    save("height", "*", vec![height.to_string()]);
     let _ = std::fs::write(file("universal"), "");
 }
 fn zoom_key(dir: &std::path::Path) -> String { dir.to_string_lossy().to_lowercase() }
@@ -94,6 +97,22 @@ pub fn zoom_for(dir: Option<&std::path::Path>) -> Option<u8> {
     let own = list("zoom", &zoom_key(dir?));
     let used = if own.is_empty() { list("zoom", "*") } else { own };
     used.first()?.parse().ok()
+}
+/// The heights of a shelf: the name in the menu, and how high it is next to the lowest one. The whole picture grows with it, so the
+/// wood keeps its shape.
+pub const HEIGHTS: [(&str, f32); 3] = [("Low", 1.), ("Medium", 1.14), ("Tall", 1.28)];
+/// The folder's own height, else the one for all folders, else the medium one.
+pub fn height_for(dir: Option<&std::path::Path>) -> usize {
+    let own = dir.map(|d| list("height", &zoom_key(d))).unwrap_or_default();
+    let used = if own.is_empty() { list("height", "*") } else { own };
+    used.first().and_then(|n| n.parse().ok()).filter(|n| *n < HEIGHTS.len()).unwrap_or(1)
+}
+pub fn current_height() -> usize { height_for(target().as_deref()) }
+pub fn set_height(n: usize) {
+    if n != current_height() {
+        save("height", &target().map_or("*".to_string(), |d| zoom_key(&d)), vec![n.to_string()]);
+        let _ = std::fs::remove_file(file("universal"));
+    }
 }
 /// The user changed the size in this folder.
 pub fn zoomed(dir: Option<&std::path::Path>, size: u8) {

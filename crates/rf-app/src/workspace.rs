@@ -20370,7 +20370,14 @@ fn shelf_buttons(view: &Entity<FolderView>, p: &Palette, cx: &mut gpui::App) -> 
                 .child(row("shelf-design".into()).flex().justify_between().child("Shelf Design").child("›")
                     .on_click(|_, _, cx| { cx.stop_propagation(); crate::shelf::toggle_designs(); cx.refresh_windows(); }));
             if shown {
-                menu = menu.child(shelf_zoom_slider(view, zoom, p, cx));
+                menu = menu.child(shelf_zoom_slider(view, zoom, p, cx))
+                    .child(div().px(px(12.)).pt(px(6.)).text_xs().child("Shelf Height"))
+                    .child(div().mx(px(12.)).my(px(6.)).flex().gap(px(4.)).children(crate::shelf::HEIGHTS.iter().enumerate().map(|(i, (name, _))| {
+                        let on = crate::shelf::current_height() == i;
+                        div().id(("shelf-height", i)).flex_1().py(px(4.)).flex().justify_center().text_xs().rounded(px(4.)).cursor_pointer()
+                            .bg(rgb(if on { 0x5a5a5a } else { 0x383838 })).hover(|d| d.bg(rgb(0x4c4c4c))).child(*name)
+                            .on_click(move |_, _, cx| { cx.stop_propagation(); crate::shelf::set_height(i); cx.refresh_windows(); })
+                    })));
             }
             designs = crate::shelf::designs_open().then(|| {
                 let current = crate::shelf::current_preset();
@@ -20435,7 +20442,7 @@ fn shelf_zoom_slider(view: &Entity<FolderView>, zoom: u8, p: &Palette, cx: &mut 
     let (focus, dragging) = (hg_focus(cx, ID), slider_dragged(cx, ID));
     let usual = SliderDefault { at: USUAL, words: "4 / 8".into(), back: None };
     gpui::div().px(px(12.)).pt(px(6.)).pb(px(4.)).text_xs()
-        .child(format!("Size  {} / 8", zoom + 1))
+        .child(format!("Icon Size  {} / 8", zoom + 1))
         .child(slider_with_default(spec, Some(usual), p, zoom, focus, dragging))
         .into_any_element()
 }

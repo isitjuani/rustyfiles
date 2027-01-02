@@ -19,7 +19,7 @@ The other built-in designs are in `designs/` and listed in `PRESETS` (`src/shelf
 - Names (files and folders) sit below the icon. No group headers on shelves.
 
 ## Data (`%APPDATA%\delicious-shelf`)
-`order` and `breaks`: one line per folder and sort order. Breaks are `empty_shelves/name`. `design.png` is the default design, `design-<hash>.png` the one of a single folder, and `zoom` the icon sizes. A design file is an image, or the text `preset:<name>`.
+`order` and `breaks`: one line per folder and sort order. Breaks are `empty_shelves/name`. `design.png` is the default design, `design-<hash>.png` the one of a single folder, `zoom` the icon sizes and `height` the shelf heights. A design file is an image, or the text `preset:<name>`.
 
 ## Caveats
 - Edit mode and Show Names are not saved between sessions.
