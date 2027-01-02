@@ -18,7 +18,7 @@ A fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) (MIT) for Windo
 - No date group headers in Delicious Shelf
 
 Turn it on with the **Delicious Shelf** button in the ribbon. Turning it off brings your previous view back. The .exe is unsigned, so Windows may show a warning.
-<img width="1919" height="1079" alt="shot1" src="https://github.com/user-attachments/assets/3f1bca1b-f60c-4277-bb5b-306187903ce4" />
-<img width="1919" height="1077" alt="shot2" src="https://github.com/user-attachments/assets/4320e1a9-8992-448c-bad5-098246fa436b" />
-<img width="1919" height="1076" alt="shot3" src="https://github.com/user-attachments/assets/1f0da75e-0b56-45ca-b7e5-b863042d6095" />
-<img width="1919" height="1079" alt="shot4" src="https://github.com/user-attachments/assets/508bcf69-ff1b-4822-8e6a-7b5ee2818118" />
+<img width="1919" height="1079" alt="shot1" src="https://github.com/user-attachments/assets/59b8438e-4662-4a18-8b40-20b42d69d002" />
+<img width="1919" height="1079" alt="shot3" src="https://github.com/user-attachments/assets/095ba78d-73a8-4f0f-9ff2-ff66845221d7" />
+<img width="1919" height="1079" alt="shot2" src="https://github.com/user-attachments/assets/46fd4609-4616-4f60-8346-0cf9b7d66a0b" />
+<img width="1919" height="1079" alt="shot4" src="https://github.com/user-attachments/assets/3c2050c3-572d-4c63-9b31-807a0152c38e" />
